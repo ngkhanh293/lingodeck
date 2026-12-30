@@ -121,15 +121,17 @@ object ReminderScheduler {
         val batch = LocalWidgetCache.pickRandomBatch(context, config.wordsPerReminder)
         if (batch.isEmpty()) return false
 
-        val title = "${slot.labelVi} · ${batch.size} từ ôn tập nhanh"
-        val summary = batch.joinToString(" · ") { it.word }
+        val title = "${slot.labelVi} · ${batch.size} từ ôn tập"
+        val summary = batch.joinToString(" · ") { item ->
+            val pos = if (item.partOfSpeech.isNotBlank()) " (${item.partOfSpeech})" else ""
+            "${item.word}$pos"
+        }
         val inboxStyle = NotificationCompat.InboxStyle()
             .setBigContentTitle(title)
         batch.forEach { item ->
-            val phoneticPart = if (item.phonetic.isNotBlank()) " ${item.phonetic}" else ""
-            inboxStyle.addLine("${item.word}$phoneticPart — ${item.meaningVi}")
+            val posPart = if (item.partOfSpeech.isNotBlank()) " (${item.partOfSpeech})" else ""
+            inboxStyle.addLine("${item.word}$posPart — ${item.meaningVi}")
         }
-        inboxStyle.setSummaryText("Chạm để mở thẻ ôn tập LingoDeck")
 
         val openIntent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP

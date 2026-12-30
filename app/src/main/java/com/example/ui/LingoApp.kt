@@ -166,6 +166,12 @@ private fun AuthenticatedShell(
 
     val words = (wordsState as? DataUiState.Success)?.data.orEmpty()
     val prefs = (preferencesState as? DataUiState.Success)?.data ?: UserPreferences(userId = userId)
+    val availableTopics = remember(prefs.selectedTopics, words) {
+        (DEFAULT_TOPICS + prefs.selectedTopics + words.map { it.topic })
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .distinct()
+    }
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val useRail = maxWidth >= 600.dp
@@ -303,6 +309,7 @@ private fun AuthenticatedShell(
 
                                 MainTab.LIBRARY -> LibraryScreen(
                                     words = words,
+                                    availableTopics = availableTopics,
                                     onSpeak = { vm.speak(it) },
                                     onOpenAddWord = { topic ->
                                         editingWord = null
@@ -318,6 +325,8 @@ private fun AuthenticatedShell(
                                     userEmail = userEmail,
                                     userDisplayName = userDisplayName,
                                     preferences = prefs,
+                                    availableTopics = availableTopics,
+                                    onAddCustomTopic = { vm.addCustomTopic(it) },
                                     onUpdatePreferences = { vm.updatePreferences(it) },
                                     onSendTestNotification = { vm.sendTestNotification() },
                                     onRefreshWidget = { vm.refreshWidgetNow() },
@@ -348,6 +357,8 @@ private fun AuthenticatedShell(
         AddWordBottomSheet(
             editingWord = targetEdit,
             initialTopic = addSheetInitialTopic,
+            availableTopics = availableTopics,
+            onAddCustomTopic = { vm.addCustomTopic(it) },
             aiState = aiEnrichState,
             isSaving = isSaving,
             onEnrichClick = { wordInput, meaningHint, topic ->

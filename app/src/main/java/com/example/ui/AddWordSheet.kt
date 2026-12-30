@@ -17,10 +17,12 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.VolumeUp
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -58,6 +60,8 @@ import com.example.viewmodel.AiEnrichState
 fun AddWordBottomSheet(
     editingWord: VocabWord? = null,
     initialTopic: String = DEFAULT_TOPICS.first(),
+    availableTopics: List<String> = DEFAULT_TOPICS,
+    onAddCustomTopic: (String) -> Unit = {},
     aiState: AiEnrichState,
     isSaving: Boolean,
     onEnrichClick: (wordInput: String, meaningHint: String, preferredTopic: String) -> Unit,
@@ -89,13 +93,18 @@ fun AddWordBottomSheet(
         mutableStateOf(editingWord?.synonyms?.joinToString(", ").orEmpty())
     }
     var memoryTipVi by remember(editingWord) { mutableStateOf(editingWord?.memoryTipVi.orEmpty()) }
+    val topicList = remember(availableTopics) {
+        (availableTopics + DEFAULT_TOPICS).map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+    }
     var selectedTopic by remember(editingWord, initialTopic) {
         mutableStateOf(
             editingWord?.topic?.takeIf { it.isNotBlank() }
-                ?: initialTopic.takeIf { it in DEFAULT_TOPICS }
-                ?: DEFAULT_TOPICS.first()
+                ?: initialTopic.takeIf { it in topicList }
+                ?: topicList.first()
         )
     }
+    var showNewTopicDialog by remember { mutableStateOf(false) }
+    var newTopicInput by remember { mutableStateOf("") }
     var showDetails by remember(editingWord) { mutableStateOf(editingWord != null) }
 
     LaunchedEffect(aiState) {
@@ -304,7 +313,7 @@ fun AddWordBottomSheet(
 
             // Topic selector chips
             Text(
-                text = "Chủ đề",
+                text = "Chủ đề (AI tự gợi ý, bạn có thể đổi)",
                 style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.onSurface
             )
@@ -315,7 +324,7 @@ fun AddWordBottomSheet(
                     .horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                DEFAULT_TOPICS.forEach { topic ->
+                topicList.forEach { topic ->
                     val isSelected = selectedTopic == topic
                     FilterChip(
                         selected = isSelected,
@@ -330,6 +339,50 @@ fun AddWordBottomSheet(
                         )
                     )
                 }
+                FilterChip(
+                    selected = false,
+                    onClick = {
+                        newTopicInput = ""
+                        showNewTopicDialog = true
+                    },
+                    label = { Text("Chủ đề mới") },
+                    leadingIcon = {
+                        Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                    }
+                )
+            }
+
+            if (showNewTopicDialog) {
+                AlertDialog(
+                    onDismissRequest = { showNewTopicDialog = false },
+                    title = { Text("Tạo chủ đề mới") },
+                    text = {
+                        OutlinedTextField(
+                            value = newTopicInput,
+                            onValueChange = { newTopicInput = it.take(40) },
+                            label = { Text("Tên chủ đề") },
+                            placeholder = { Text("VD: IELTS, Phim ảnh, Giao tiếp...") },
+                            singleLine = true,
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    },
+                    confirmButton = {
+                        TextButton(
+                            onClick = {
+                                val clean = newTopicInput.trim()
+                                if (clean.isNotEmpty()) {
+                                    onAddCustomTopic(clean)
+                                    selectedTopic = clean
+                                }
+                                showNewTopicDialog = false
+                            }
+                        ) { Text("Thêm") }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = { showNewTopicDialog = false }) { Text("Hủy") }
+                    }
+                )
             }
 
             // Expand/collapse extra fields

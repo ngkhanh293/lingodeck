@@ -135,12 +135,24 @@ class LingoViewModel(
     }
 
     fun enrichWithAi(wordInput: String, meaningHint: String, preferredTopic: String) {
+        val currentPrefs = (preferencesState.value as? DataUiState.Success)?.data
+        val currentWords = (wordsState.value as? DataUiState.Success)?.data.orEmpty()
+        val availableTopics = (
+            com.example.model.DEFAULT_TOPICS +
+                currentPrefs?.selectedTopics.orEmpty() +
+                currentWords.map { it.topic }
+            )
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .distinct()
+
         viewModelScope.launch {
             _aiEnrichState.value = AiEnrichState.Loading
             val result = aiWordRepository.enrichWord(
                 wordInput = wordInput,
                 meaningHint = meaningHint,
-                preferredTopic = preferredTopic
+                preferredTopic = preferredTopic,
+                availableTopics = availableTopics
             )
             result.fold(
                 onSuccess = { draft -> _aiEnrichState.value = AiEnrichState.Success(draft) },
@@ -151,6 +163,26 @@ class LingoViewModel(
                 }
             )
         }
+    }
+
+    fun addCustomTopic(rawTopic: String) {
+        val clean = rawTopic.trim().take(40)
+        if (clean.isEmpty()) {
+            _toastMessage.tryEmit("Vui lòng nhập tên chủ đề.")
+            return
+        }
+        val current = (preferencesState.value as? DataUiState.Success)?.data
+            ?: UserPreferences(userId = userId)
+        if (current.selectedTopics.any { it.equals(clean, ignoreCase = true) }) {
+            _toastMessage.tryEmit("Chủ đề \"$clean\" đã có trong danh sách ưu tiên.")
+            return
+        }
+        if (current.selectedTopics.size >= 20) {
+            _toastMessage.tryEmit("Tối đa 20 chủ đề ưu tiên.")
+            return
+        }
+        updatePreferences { it.copy(selectedTopics = (it.selectedTopics + clean).distinct().take(20)) }
+        _toastMessage.tryEmit("Đã thêm chủ đề \"$clean\".")
     }
 
     fun saveNewWord(

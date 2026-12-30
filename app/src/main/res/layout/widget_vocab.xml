@@ -5,7 +5,7 @@
     android:layout_height="match_parent"
     android:background="@drawable/widget_card_bg"
     android:orientation="vertical"
-    android:padding="16dp">
+    android:padding="12dp">
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -54,37 +54,25 @@
         android:id="@+id/widget_word"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="10dp"
+        android:layout_marginTop="8dp"
         android:ellipsize="end"
         android:fontFamily="serif"
         android:maxLines="1"
         android:text="serendipity"
         android:textColor="#1E2421"
-        android:textSize="24sp"
+        android:textSize="20sp"
         android:textStyle="bold" />
-
-    <TextView
-        android:id="@+id/widget_phonetic"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="2dp"
-        android:ellipsize="end"
-        android:fontFamily="monospace"
-        android:maxLines="1"
-        android:text="/ˌser.ənˈdɪp.ə.ti/ · noun"
-        android:textColor="#C46542"
-        android:textSize="12sp" />
 
     <TextView
         android:id="@+id/widget_meaning"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="6dp"
+        android:layout_marginTop="4dp"
         android:ellipsize="end"
         android:maxLines="2"
         android:text="sự tình cờ may mắn"
         android:textColor="#1E2421"
-        android:textSize="14sp"
+        android:textSize="13sp"
         android:textStyle="bold" />
 
     <TextView
@@ -96,6 +84,6 @@
         android:maxLines="2"
         android:text="Finding that bookshop was pure serendipity."
         android:textColor="#5D6661"
-        android:textSize="12sp" />
+        android:textSize="11sp" />
 
 </LinearLayout>

@@ -67,6 +67,7 @@ import com.example.ui.theme.LoraFontFamily
 @Composable
 fun LibraryScreen(
     words: List<VocabWord>,
+    availableTopics: List<String> = DEFAULT_TOPICS,
     onSpeak: (String) -> Unit,
     onOpenAddWord: (initialTopic: String) -> Unit,
     onWordClick: (VocabWord) -> Unit,
@@ -75,9 +76,9 @@ fun LibraryScreen(
     var searchQuery by remember { mutableStateOf("") }
     var selectedTopic by remember { mutableStateOf("Tất cả") }
 
-    val topics = remember(words) {
+    val topics = remember(words, availableTopics) {
         val extras = words.map { it.topic }.distinct().filter { it.isNotBlank() }
-        listOf("Tất cả") + (DEFAULT_TOPICS + extras).distinct()
+        listOf("Tất cả") + (DEFAULT_TOPICS + availableTopics + extras).distinct()
     }
 
     val filtered = remember(words, searchQuery, selectedTopic) {

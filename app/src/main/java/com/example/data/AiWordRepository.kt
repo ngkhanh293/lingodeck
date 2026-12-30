@@ -40,7 +40,7 @@ private val TRANSIENT_SERVER_ERROR_PHRASES = listOf(
 
 class AiWordRepository {
 
-    private val vocabSchema = Schema.obj(
+    private fun buildVocabSchema(topicChoices: List<String>) = Schema.obj(
         properties = mapOf(
             "word" to Schema.string(description = "Clean English vocabulary word or short phrase in lowercase unless proper noun"),
             "phonetic" to Schema.string(description = "Accurate IPA transcription enclosed in slashes, e.g. /rɪˈzɪl.jənt/"),
@@ -55,35 +55,33 @@ class AiWordRepository {
             ),
             "memoryTipVi" to Schema.string(description = "One short, practical Vietnamese memory trick or usage note"),
             "suggestedTopic" to Schema.enumeration(
-                values = DEFAULT_TOPICS,
-                description = "Best matching vocabulary topic from the allowed Vietnamese list"
+                values = topicChoices,
+                description = "Best matching vocabulary topic from the user's allowed topic list"
             )
         )
     )
 
-    private fun buildConfig(level: ThinkingLevel) = generationConfig {
+    private fun buildConfig(level: ThinkingLevel, topicChoices: List<String>) = generationConfig {
         responseMimeType = "application/json"
-        responseSchema = vocabSchema
+        responseSchema = buildVocabSchema(topicChoices)
         maxOutputTokens = 4096
         thinkingConfig = thinkingConfig {
             thinkingLevel = level
         }
     }
 
-    private val primaryModel by lazy {
+    private fun primaryModelFor(topicChoices: List<String>): GenerativeModel =
         // gemini-4-hydrogen defaults to HIGH and rejects MINIMAL with HTTP 400; use LOW safely.
         Firebase.ai.generativeModel(
             modelName = "gemini-4-hydrogen",
-            generationConfig = buildConfig(ThinkingLevel.LOW)
+            generationConfig = buildConfig(ThinkingLevel.LOW, topicChoices)
         )
-    }
 
-    private val fallbackModel by lazy {
+    private fun fallbackModelFor(topicChoices: List<String>): GenerativeModel =
         Firebase.ai.generativeModel(
             modelName = "gemini-3.5-flash-lite",
-            generationConfig = buildConfig(ThinkingLevel.MINIMAL)
+            generationConfig = buildConfig(ThinkingLevel.MINIMAL, topicChoices)
         )
-    }
 
     private fun isTransientAiFailure(e: Exception): Boolean {
         if (e is RequestTimeoutException || e is QuotaExceededException) {
@@ -101,10 +99,11 @@ class AiWordRepository {
     }
 
     private suspend fun <T> runWithFallback(
+        topicChoices: List<String>,
         block: suspend (GenerativeModel) -> T
     ): T {
         try {
-            return withTimeout(PRIMARY_TIMEOUT_MS) { block(primaryModel) }
+            return withTimeout(PRIMARY_TIMEOUT_MS) { block(primaryModelFor(topicChoices)) }
         } catch (e: TimeoutCancellationException) {
             currentCoroutineContext().ensureActive()
             Log.w(TAG, "Primary model timed out after ${PRIMARY_TIMEOUT_MS}ms; falling back", e)
@@ -116,19 +115,26 @@ class AiWordRepository {
             }
             Log.w(TAG, "Primary model hit transient failure; falling back", e)
         }
-        return withTimeout(FALLBACK_TIMEOUT_MS) { block(fallbackModel) }
+        return withTimeout(FALLBACK_TIMEOUT_MS) { block(fallbackModelFor(topicChoices)) }
     }
 
     suspend fun enrichWord(
         wordInput: String,
         meaningHint: String = "",
-        preferredTopic: String = ""
+        preferredTopic: String = "",
+        availableTopics: List<String> = DEFAULT_TOPICS
     ): Result<AiWordDraft> {
         val cleanWord = wordInput.trim()
         val cleanHint = meaningHint.trim()
         if (cleanWord.isEmpty() && cleanHint.isEmpty()) {
             return Result.failure(IllegalArgumentException("Vui lòng nhập từ tiếng Anh hoặc nghĩa tiếng Việt."))
         }
+
+        val topicChoices = (availableTopics + DEFAULT_TOPICS)
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .distinct()
+            .take(25)
 
         val prompt = buildString {
             appendLine("Bạn là gia sư tiếng Anh cho người Việt theo phong cách tối giản, dễ nhớ.")
@@ -139,14 +145,16 @@ class AiWordRepository {
             } else {
                 appendLine("Hãy chọn một từ tiếng Anh tự nhiên, thông dụng phù hợp với nghĩa tiếng Việt: \"$cleanHint\" và tạo thẻ từ vựng hoàn chỉnh.")
             }
-            if (preferredTopic.isNotBlank() && preferredTopic in DEFAULT_TOPICS) {
-                appendLine("Chủ đề người dùng đang xem: $preferredTopic (vẫn chọn suggestedTopic sát nghĩa nhất).")
+            appendLine("Danh sách chủ đề hiện có của người dùng: ${topicChoices.joinToString(", ")}.")
+            appendLine("Hãy tự phân tích nghĩa và ngữ cảnh của từ để chọn 1 chủ đề phù hợp nhất trong danh sách trên cho trường suggestedTopic.")
+            if (preferredTopic.isNotBlank() && preferredTopic in topicChoices) {
+                appendLine("Lưu ý: người dùng đang mở chủ đề \"$preferredTopic\", nhưng nếu từ khớp rõ ràng hơn với chủ đề khác trong danh sách thì ưu tiên chủ đề khớp nghĩa nhất.")
             }
             appendLine("Yêu cầu: phiên âm IPA chính xác theo Anh-Mỹ, nghĩa tiếng Việt ngắn gọn dễ hiểu, câu ví dụ đơn giản sát đời sống, 2-4 từ đồng nghĩa ngắn gọn, mẹo nhớ hoặc lưu ý dùng từ ngắn gọn (1 câu).")
         }
 
         return try {
-            val jsonText = runWithFallback { model ->
+            val jsonText = runWithFallback(topicChoices) { model ->
                 val buffer = StringBuilder()
                 model.generateContentStream(prompt).collect { chunk ->
                     buffer.append(chunk.text.orEmpty())
@@ -169,12 +177,12 @@ class AiWordRepository {
                 }
             }
             val suggestedTopicRaw = obj.optString("suggestedTopic").trim()
-            val resolvedTopic = if (suggestedTopicRaw in DEFAULT_TOPICS) {
+            val resolvedTopic = if (suggestedTopicRaw in topicChoices) {
                 suggestedTopicRaw
-            } else if (preferredTopic in DEFAULT_TOPICS) {
+            } else if (preferredTopic in topicChoices) {
                 preferredTopic
             } else {
-                DEFAULT_TOPICS.first()
+                topicChoices.first()
             }
 
             val draft = AiWordDraft(

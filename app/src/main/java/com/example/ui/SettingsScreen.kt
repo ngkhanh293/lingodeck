@@ -49,6 +49,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -82,6 +83,8 @@ fun SettingsScreen(
     userEmail: String?,
     userDisplayName: String?,
     preferences: UserPreferences,
+    availableTopics: List<String> = DEFAULT_TOPICS,
+    onAddCustomTopic: (String) -> Unit = {},
     onUpdatePreferences: ((UserPreferences) -> UserPreferences) -> Unit,
     onSendTestNotification: () -> Unit,
     onRefreshWidget: () -> Unit,
@@ -167,11 +170,12 @@ fun SettingsScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Spacer(Modifier.height(10.dp))
+                    var newTopicName by remember { mutableStateOf("") }
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
-                        DEFAULT_TOPICS.forEach { topic ->
+                        availableTopics.forEach { topic ->
                             val selected = topic in preferences.selectedTopics
                             FilterChip(
                                 selected = selected,
@@ -182,7 +186,7 @@ fun SettingsScreen(
                                                 current.selectedTopics - topic
                                             } else current.selectedTopics
                                         } else {
-                                            current.selectedTopics + topic
+                                            (current.selectedTopics + topic).distinct().take(20)
                                         }
                                         current.copy(selectedTopics = next)
                                     }
@@ -196,6 +200,36 @@ fun SettingsScreen(
                                     selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
                                 )
                             )
+                        }
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedTextField(
+                            value = newTopicName,
+                            onValueChange = { newTopicName = it.take(40) },
+                            placeholder = { Text("Thêm chủ đề tự đặt (VD: IELTS)...") },
+                            singleLine = true,
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier.weight(1f)
+                        )
+                        FilledTonalButton(
+                            onClick = {
+                                val clean = newTopicName.trim()
+                                if (clean.isNotEmpty()) {
+                                    onAddCustomTopic(clean)
+                                    newTopicName = ""
+                                }
+                            },
+                            enabled = newTopicName.isNotBlank(),
+                            shape = RoundedCornerShape(14.dp)
+                        ) {
+                            Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("Thêm")
                         }
                     }
                 }

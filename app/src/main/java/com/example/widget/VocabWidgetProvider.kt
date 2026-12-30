@@ -59,15 +59,6 @@ class VocabWidgetProvider : AppWidgetProvider() {
             views.setTextViewText(R.id.widget_topic, item.topic)
             views.setTextViewText(R.id.widget_counter, "$position / $total")
             views.setTextViewText(R.id.widget_word, item.word)
-
-            val metaLine = buildString {
-                if (item.phonetic.isNotBlank()) append(item.phonetic)
-                if (item.partOfSpeech.isNotBlank()) {
-                    if (isNotEmpty()) append(" · ")
-                    append(item.partOfSpeech)
-                }
-            }.ifBlank { "English" }
-            views.setTextViewText(R.id.widget_phonetic, metaLine)
             views.setTextViewText(R.id.widget_meaning, item.meaningVi)
             views.setTextViewText(
                 R.id.widget_example,
