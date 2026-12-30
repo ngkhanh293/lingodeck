@@ -5,6 +5,7 @@ import com.example.R
 import com.example.core.OperationType
 import com.example.core.handleFirestoreError
 import com.example.domain.SrsUpdateResult
+import com.example.model.AiWordDraft
 import com.example.model.DEFAULT_TOPICS
 import com.example.model.STARTER_WORDS
 import com.example.model.UserPreferences
@@ -395,4 +396,52 @@ class VocabRepository(
             Result.failure(e)
         }
     }
+
+    override suspend fun addWordsBatch(drafts: List<AiWordDraft>): Result<Int> {
+        var docPath = "users/${auth.currentUser?.uid ?: "unauthenticated"}/words"
+        return try {
+            val uid = requireUserId()
+            val valid = drafts.filter { it.word.isNotBlank() && it.meaningVi.isNotBlank() }.take(20)
+            if (valid.isEmpty()) return Result.success(0)
+
+            val batch = db.batch()
+            val now = System.currentTimeMillis()
+            valid.forEachIndexed { idx, item ->
+                val ref = wordsCollection(uid).document()
+                docPath = ref.path
+                val payload = hashMapOf<String, Any>(
+                    "userId" to uid,
+                    "word" to item.word.trim().take(120),
+                    "phonetic" to item.phonetic.trim().take(120),
+                    "partOfSpeech" to item.partOfSpeech.trim().take(60),
+                    "meaningVi" to item.meaningVi.trim().take(500),
+                    "simpleDefinitionEn" to item.simpleDefinitionEn.trim().take(500),
+                    "exampleEn" to item.exampleEn.trim().take(500),
+                    "exampleVi" to item.exampleVi.trim().take(500),
+                    "synonyms" to item.synonyms.map { it.trim() }.filter { it.isNotEmpty() }.take(8),
+                    "memoryTipVi" to item.memoryTipVi.trim().take(500),
+                    "topic" to item.topicSafe(),
+                    "intervalDays" to 0,
+                    "easeFactor" to 2.5,
+                    "repetitions" to 0,
+                    "lapses" to 0,
+                    "nextReviewAtMillis" to (now - idx * 1000L),
+                    "lastReviewedAtMillis" to 0L,
+                    "createdAt" to FieldValue.serverTimestamp(),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+                batch.set(ref, payload)
+            }
+            batch.commit().await()
+            Result.success(valid.size)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, docPath)
+            Result.failure(e)
+        }
+    }
+
+    private fun AiWordDraft.topicSafe(): String =
+        suggestedTopic.trim().ifEmpty { DEFAULT_TOPICS.first() }.take(60)
 }

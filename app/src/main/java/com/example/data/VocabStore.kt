@@ -1,6 +1,7 @@
 package com.example.data
 
 import com.example.domain.SrsUpdateResult
+import com.example.model.AiWordDraft
 import com.example.model.UserPreferences
 import com.example.model.VocabWord
 import kotlinx.coroutines.flow.Flow
@@ -40,4 +41,5 @@ interface VocabStore {
     suspend fun ensurePreferences(): Result<Unit>
     suspend fun updatePreferences(prefs: UserPreferences): Result<Unit>
     suspend fun seedStarterWords(existingWords: List<VocabWord>): Result<Int>
+    suspend fun addWordsBatch(drafts: List<AiWordDraft>): Result<Int>
 }

@@ -45,6 +45,13 @@ sealed interface AiEnrichState {
     data class Error(val message: String) : AiEnrichState
 }
 
+sealed interface AiBatchState {
+    data object Idle : AiBatchState
+    data object Loading : AiBatchState
+    data class Success(val drafts: List<AiWordDraft>) : AiBatchState
+    data class Error(val message: String) : AiBatchState
+}
+
 class LingoViewModel(
     private val appContext: Context,
     private val userId: String,
@@ -59,6 +66,9 @@ class LingoViewModel(
 
     private val _aiEnrichState = MutableStateFlow<AiEnrichState>(AiEnrichState.Idle)
     val aiEnrichState: StateFlow<AiEnrichState> = _aiEnrichState.asStateFlow()
+
+    private val _aiBatchState = MutableStateFlow<AiBatchState>(AiBatchState.Idle)
+    val aiBatchState: StateFlow<AiBatchState> = _aiBatchState.asStateFlow()
 
     private val _isSaving = MutableStateFlow(false)
     val isSaving: StateFlow<Boolean> = _isSaving.asStateFlow()
@@ -132,12 +142,13 @@ class LingoViewModel(
 
     fun resetAiState() {
         _aiEnrichState.value = AiEnrichState.Idle
+        _aiBatchState.value = AiBatchState.Idle
     }
 
-    fun enrichWithAi(wordInput: String, meaningHint: String, preferredTopic: String) {
+    private fun currentAvailableTopics(): List<String> {
         val currentPrefs = (preferencesState.value as? DataUiState.Success)?.data
         val currentWords = (wordsState.value as? DataUiState.Success)?.data.orEmpty()
-        val availableTopics = (
+        return (
             com.example.model.DEFAULT_TOPICS +
                 currentPrefs?.selectedTopics.orEmpty() +
                 currentWords.map { it.topic }
@@ -145,14 +156,23 @@ class LingoViewModel(
             .map { it.trim() }
             .filter { it.isNotEmpty() }
             .distinct()
+    }
 
+    fun enrichWithAi(
+        wordInput: String,
+        meaningHint: String,
+        preferredTopic: String,
+        lockedTopic: String? = null
+    ) {
+        val availableTopics = currentAvailableTopics()
         viewModelScope.launch {
             _aiEnrichState.value = AiEnrichState.Loading
             val result = aiWordRepository.enrichWord(
                 wordInput = wordInput,
                 meaningHint = meaningHint,
                 preferredTopic = preferredTopic,
-                availableTopics = availableTopics
+                availableTopics = availableTopics,
+                lockedTopic = lockedTopic
             )
             result.fold(
                 onSuccess = { draft -> _aiEnrichState.value = AiEnrichState.Success(draft) },
@@ -160,6 +180,44 @@ class LingoViewModel(
                     _aiEnrichState.value = AiEnrichState.Error(
                         error.message ?: "Không thể tự động điền từ với AI."
                     )
+                }
+            )
+        }
+    }
+
+    fun enrichBatchWithAi(rawText: String, lockedTopic: String? = null) {
+        val availableTopics = currentAvailableTopics()
+        viewModelScope.launch {
+            _aiBatchState.value = AiBatchState.Loading
+            val result = aiWordRepository.enrichWordsBatch(
+                rawText = rawText,
+                availableTopics = availableTopics,
+                lockedTopic = lockedTopic
+            )
+            result.fold(
+                onSuccess = { drafts -> _aiBatchState.value = AiBatchState.Success(drafts) },
+                onFailure = { error ->
+                    _aiBatchState.value = AiBatchState.Error(
+                        error.message ?: "Không thể tổng hợp danh sách từ bằng AI."
+                    )
+                }
+            )
+        }
+    }
+
+    fun saveBatchWords(drafts: List<AiWordDraft>, onSaved: () -> Unit = {}) {
+        viewModelScope.launch {
+            _isSaving.value = true
+            val result = vocabStore.addWordsBatch(drafts)
+            _isSaving.value = false
+            result.fold(
+                onSuccess = { count ->
+                    _toastMessage.tryEmit("Đã lưu $count từ mới vào bộ thẻ!")
+                    _aiBatchState.value = AiBatchState.Idle
+                    onSaved()
+                },
+                onFailure = { e ->
+                    _toastMessage.tryEmit(e.message ?: "Lưu danh sách từ thất bại.")
                 }
             )
         }

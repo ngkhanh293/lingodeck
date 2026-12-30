@@ -49,7 +49,10 @@ android {
       signingConfig = signingConfigs.getByName("release")
     }
     debug {
-      // Removed AI Studio debugConfig so local Android Studio builds use the default debug keystore.
+      // Use fixed keystore when present (e.g. CI via GitHub Secrets) so updates install in place.
+      if (file("${rootDir}/debug.keystore").exists()) {
+        signingConfig = signingConfigs.getByName("debugConfig")
+      }
     }
   }
   compileOptions {

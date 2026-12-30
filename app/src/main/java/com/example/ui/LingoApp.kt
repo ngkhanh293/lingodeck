@@ -139,6 +139,7 @@ private fun AuthenticatedShell(
     val wordsState by vm.wordsState.collectAsStateWithLifecycle()
     val preferencesState by vm.preferencesState.collectAsStateWithLifecycle()
     val aiEnrichState by vm.aiEnrichState.collectAsStateWithLifecycle()
+    val aiBatchState by vm.aiBatchState.collectAsStateWithLifecycle()
     val isSaving by vm.isSaving.collectAsStateWithLifecycle()
     val shuffleSeed by vm.shuffleSeed.collectAsStateWithLifecycle()
 
@@ -360,15 +361,24 @@ private fun AuthenticatedShell(
             availableTopics = availableTopics,
             onAddCustomTopic = { vm.addCustomTopic(it) },
             aiState = aiEnrichState,
+            aiBatchState = aiBatchState,
             isSaving = isSaving,
-            onEnrichClick = { wordInput, meaningHint, topic ->
-                vm.enrichWithAi(wordInput, meaningHint, topic)
+            onEnrichClick = { wordInput, meaningHint, topic, lockedTopic ->
+                vm.enrichWithAi(wordInput, meaningHint, topic, lockedTopic)
+            },
+            onEnrichBatchClick = { rawText, lockedTopic ->
+                vm.enrichBatchWithAi(rawText, lockedTopic)
             },
             onSpeak = { vm.speak(it) },
             onDismiss = {
                 showAddSheet = false
                 editingWord = null
                 vm.resetAiState()
+            },
+            onSaveBatch = { drafts ->
+                vm.saveBatchWords(drafts) {
+                    showAddSheet = false
+                }
             },
             onSave = { word, phonetic, partOfSpeech, meaningVi, defEn, exEn, exVi, synonyms, tipVi, topic ->
                 if (targetEdit != null) {
