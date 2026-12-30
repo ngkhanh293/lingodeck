@@ -15,6 +15,7 @@ import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential.Companion.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
 import com.google.firebase.Firebase
+import com.google.firebase.auth.FirebaseAuthException
 import com.google.firebase.auth.GoogleAuthProvider
 import com.google.firebase.auth.auth
 import kotlinx.coroutines.CancellationException
@@ -132,6 +133,74 @@ fun onGoogleSignInClicked(
             Log.e(AUTH_TAG, "Google Sign-In failed", e)
             onAuthError(e.localizedMessage ?: "Đăng nhập Google thất bại. Vui lòng thử lại.")
         }
+    }
+}
+
+fun signInWithEmail(
+    email: String,
+    password: String,
+    scope: CoroutineScope,
+    onAuthSuccess: () -> Unit,
+    onAuthError: (String) -> Unit
+) {
+    val cleanEmail = email.trim()
+    if (cleanEmail.isEmpty() || password.isEmpty()) {
+        onAuthError("Vui lòng nhập đầy đủ email và mật khẩu.")
+        return
+    }
+    scope.launch {
+        try {
+            Firebase.auth.signInWithEmailAndPassword(cleanEmail, password).await()
+            onAuthSuccess()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.e(AUTH_TAG, "Email sign-in failed", e)
+            onAuthError(mapEmailAuthError(e))
+        }
+    }
+}
+
+fun signUpWithEmail(
+    email: String,
+    password: String,
+    scope: CoroutineScope,
+    onAuthSuccess: () -> Unit,
+    onAuthError: (String) -> Unit
+) {
+    val cleanEmail = email.trim()
+    if (cleanEmail.isEmpty()) {
+        onAuthError("Vui lòng nhập email.")
+        return
+    }
+    if (password.length < 6) {
+        onAuthError("Mật khẩu cần ít nhất 6 ký tự.")
+        return
+    }
+    scope.launch {
+        try {
+            Firebase.auth.createUserWithEmailAndPassword(cleanEmail, password).await()
+            onAuthSuccess()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.e(AUTH_TAG, "Email sign-up failed", e)
+            onAuthError(mapEmailAuthError(e))
+        }
+    }
+}
+
+private fun mapEmailAuthError(e: Exception): String {
+    val code = (e as? FirebaseAuthException)?.errorCode.orEmpty()
+    return when (code) {
+        "ERROR_INVALID_EMAIL" -> "Email không đúng định dạng."
+        "ERROR_WRONG_PASSWORD", "ERROR_INVALID_CREDENTIAL" -> "Email hoặc mật khẩu không đúng."
+        "ERROR_USER_NOT_FOUND" -> "Tài khoản chưa tồn tại. Hãy chuyển sang Đăng ký."
+        "ERROR_EMAIL_ALREADY_IN_USE" -> "Email này đã được đăng ký. Hãy chuyển sang Đăng nhập."
+        "ERROR_WEAK_PASSWORD" -> "Mật khẩu quá yếu (cần ít nhất 6 ký tự)."
+        "ERROR_OPERATION_NOT_ALLOWED" -> "Chưa bật Email/Password trong Firebase Console (Authentication → Sign-in method)."
+        "ERROR_TOO_MANY_REQUESTS" -> "Thử quá nhiều lần. Vui lòng đợi ít phút rồi thử lại."
+        else -> e.localizedMessage ?: "Đăng nhập thất bại. Vui lòng thử lại."
     }
 }
 
