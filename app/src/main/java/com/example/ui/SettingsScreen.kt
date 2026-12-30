@@ -727,3 +727,6 @@ private fun TimeSlotRow(
         }
     }
 }
+
+private fun formatClock(hour: Int, minute: Int): String =
+    String.format(java.util.Locale.US, "%02d:%02d", hour.coerceIn(0, 23), minute.coerceIn(0, 59))
