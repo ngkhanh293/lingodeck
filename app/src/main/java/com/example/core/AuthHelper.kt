@@ -115,7 +115,17 @@ fun onGoogleSignInClicked(
             }
         } catch (e: GetCredentialCancellationException) {
             Log.w(AUTH_TAG, "Google Sign-In flow cancelled or dismissed: ${e.message}", e)
-            onAuthCancelled()
+            val msg = e.message.orEmpty()
+            val looksLikeSystemError = msg.contains("error", ignoreCase = true) ||
+                msg.contains("reauth", ignoreCase = true) ||
+                msg.contains("failed", ignoreCase = true) ||
+                msg.contains("16") ||
+                msg.contains("10")
+            if (looksLikeSystemError) {
+                onAuthError("Lỗi đăng nhập Google ($msg). Kiểm tra SHA-1 trong Firebase Console và Google Play Services.")
+            } else {
+                onAuthCancelled()
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
