@@ -1,0 +1,349 @@
+package com.example.viewmodel
+
+import android.content.Context
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.example.core.TtsSpeaker
+import com.example.data.AiWordRepository
+import com.example.data.LocalWidgetCache
+import com.example.data.VocabStore
+import com.example.domain.SrsEngine
+import com.example.model.AiWordDraft
+import com.example.model.ReviewRating
+import com.example.model.UserPreferences
+import com.example.model.VocabWord
+import com.example.notifications.ReminderScheduler
+import com.example.notifications.ReminderSlot
+import com.example.widget.VocabWidgetProvider
+import com.google.firebase.firestore.FirebaseFirestoreException
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Locale
+
+sealed interface DataUiState<out T> {
+    data object Loading : DataUiState<Nothing>
+    data class Success<T>(val data: T) : DataUiState<T>
+    data class Error(val message: String) : DataUiState<Nothing>
+}
+
+sealed interface AiEnrichState {
+    data object Idle : AiEnrichState
+    data object Loading : AiEnrichState
+    data class Success(val draft: AiWordDraft) : AiEnrichState
+    data class Error(val message: String) : AiEnrichState
+}
+
+class LingoViewModel(
+    private val appContext: Context,
+    private val userId: String,
+    private val vocabStore: VocabStore,
+    private val aiWordRepository: AiWordRepository,
+) : ViewModel() {
+
+    private val ttsSpeaker = TtsSpeaker(appContext)
+
+    private val _toastMessage = MutableSharedFlow<String>(extraBufferCapacity = 4)
+    val toastMessage: SharedFlow<String> = _toastMessage.asSharedFlow()
+
+    private val _aiEnrichState = MutableStateFlow<AiEnrichState>(AiEnrichState.Idle)
+    val aiEnrichState: StateFlow<AiEnrichState> = _aiEnrichState.asStateFlow()
+
+    private val _isSaving = MutableStateFlow(false)
+    val isSaving: StateFlow<Boolean> = _isSaving.asStateFlow()
+
+    private val _shuffleSeed = MutableStateFlow(System.currentTimeMillis())
+    val shuffleSeed: StateFlow<Long> = _shuffleSeed.asStateFlow()
+
+    val wordsState: StateFlow<DataUiState<List<VocabWord>>> = vocabStore.observeWords()
+        .map<List<VocabWord>, DataUiState<List<VocabWord>>> { words ->
+            val currentPrefs = (preferencesState.value as? DataUiState.Success)?.data
+                ?: UserPreferences(userId = userId)
+            LocalWidgetCache.saveWords(appContext, words, currentPrefs.selectedTopics)
+            VocabWidgetProvider.refreshAllWidgets(appContext)
+            DataUiState.Success(words)
+        }
+        .catch { error ->
+            val firestoreError = generateSequence(error) { it.cause }
+                .filterIsInstance<FirebaseFirestoreException>()
+                .firstOrNull()
+            if (firestoreError == null && error is CancellationException) throw error
+            val rootError = firestoreError ?: error
+            emit(DataUiState.Error(rootError.message ?: "Không thể tải danh sách từ vựng."))
+        }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000L),
+            initialValue = DataUiState.Loading
+        )
+
+    val preferencesState: StateFlow<DataUiState<UserPreferences>> = vocabStore.observePreferences()
+        .map<UserPreferences?, DataUiState<UserPreferences>> { prefs ->
+            val resolved = prefs ?: UserPreferences(userId = userId)
+            LocalWidgetCache.saveReminderConfig(appContext, resolved)
+            ReminderScheduler.scheduleAll(appContext, LocalWidgetCache.getReminderConfig(appContext))
+            val currentWords = (wordsState.value as? DataUiState.Success)?.data
+            if (currentWords != null) {
+                LocalWidgetCache.saveWords(appContext, currentWords, resolved.selectedTopics)
+                VocabWidgetProvider.refreshAllWidgets(appContext)
+            }
+            DataUiState.Success(resolved)
+        }
+        .catch { error ->
+            val firestoreError = generateSequence(error) { it.cause }
+                .filterIsInstance<FirebaseFirestoreException>()
+                .firstOrNull()
+            if (firestoreError == null && error is CancellationException) throw error
+            val rootError = firestoreError ?: error
+            emit(DataUiState.Error(rootError.message ?: "Không thể tải cài đặt."))
+        }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000L),
+            initialValue = DataUiState.Loading
+        )
+
+    init {
+        viewModelScope.launch {
+            vocabStore.ensurePreferences()
+        }
+    }
+
+    fun speak(text: String) {
+        val prefs = (preferencesState.value as? DataUiState.Success)?.data
+        val rate = (prefs?.speechRate ?: 0.95).toFloat()
+        ttsSpeaker.speak(text, rate)
+    }
+
+    fun reshuffleDailyBatch() {
+        _shuffleSeed.value = System.currentTimeMillis()
+    }
+
+    fun resetAiState() {
+        _aiEnrichState.value = AiEnrichState.Idle
+    }
+
+    fun enrichWithAi(wordInput: String, meaningHint: String, preferredTopic: String) {
+        viewModelScope.launch {
+            _aiEnrichState.value = AiEnrichState.Loading
+            val result = aiWordRepository.enrichWord(
+                wordInput = wordInput,
+                meaningHint = meaningHint,
+                preferredTopic = preferredTopic
+            )
+            result.fold(
+                onSuccess = { draft -> _aiEnrichState.value = AiEnrichState.Success(draft) },
+                onFailure = { error ->
+                    _aiEnrichState.value = AiEnrichState.Error(
+                        error.message ?: "Không thể tự động điền từ với AI."
+                    )
+                }
+            )
+        }
+    }
+
+    fun saveNewWord(
+        word: String,
+        phonetic: String,
+        partOfSpeech: String,
+        meaningVi: String,
+        simpleDefinitionEn: String,
+        exampleEn: String,
+        exampleVi: String,
+        synonyms: List<String>,
+        memoryTipVi: String,
+        topic: String,
+        onSaved: () -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            _isSaving.value = true
+            val result = vocabStore.addWord(
+                word = word,
+                phonetic = phonetic,
+                partOfSpeech = partOfSpeech,
+                meaningVi = meaningVi,
+                simpleDefinitionEn = simpleDefinitionEn,
+                exampleEn = exampleEn,
+                exampleVi = exampleVi,
+                synonyms = synonyms,
+                memoryTipVi = memoryTipVi,
+                topic = topic
+            )
+            _isSaving.value = false
+            result.fold(
+                onSuccess = {
+                    _toastMessage.tryEmit("Đã lưu từ \"$word\" vào bộ thẻ.")
+                    _aiEnrichState.value = AiEnrichState.Idle
+                    onSaved()
+                },
+                onFailure = { e ->
+                    _toastMessage.tryEmit(e.message ?: "Lưu từ thất bại.")
+                }
+            )
+        }
+    }
+
+    fun updateWord(
+        wordId: String,
+        word: String,
+        phonetic: String,
+        partOfSpeech: String,
+        meaningVi: String,
+        simpleDefinitionEn: String,
+        exampleEn: String,
+        exampleVi: String,
+        synonyms: List<String>,
+        memoryTipVi: String,
+        topic: String,
+        onUpdated: () -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            _isSaving.value = true
+            val result = vocabStore.updateWordContent(
+                wordId = wordId,
+                word = word,
+                phonetic = phonetic,
+                partOfSpeech = partOfSpeech,
+                meaningVi = meaningVi,
+                simpleDefinitionEn = simpleDefinitionEn,
+                exampleEn = exampleEn,
+                exampleVi = exampleVi,
+                synonyms = synonyms,
+                memoryTipVi = memoryTipVi,
+                topic = topic
+            )
+            _isSaving.value = false
+            result.fold(
+                onSuccess = {
+                    _toastMessage.tryEmit("Đã cập nhật \"$word\".")
+                    onUpdated()
+                },
+                onFailure = { e ->
+                    _toastMessage.tryEmit(e.message ?: "Cập nhật thất bại.")
+                }
+            )
+        }
+    }
+
+    fun deleteWord(word: VocabWord) {
+        viewModelScope.launch {
+            val result = vocabStore.deleteWord(word.id)
+            result.fold(
+                onSuccess = { _toastMessage.tryEmit("Đã xóa \"${word.word}\".") },
+                onFailure = { e -> _toastMessage.tryEmit(e.message ?: "Không thể xóa từ này.") }
+            )
+        }
+    }
+
+    fun submitReview(word: VocabWord, rating: ReviewRating) {
+        viewModelScope.launch {
+            val srsUpdate = SrsEngine.calculateNext(word, rating)
+            val result = vocabStore.recordReview(word.id, srsUpdate)
+            result.fold(
+                onSuccess = {
+                    bumpStreakIfNeeded()
+                },
+                onFailure = { e ->
+                    _toastMessage.tryEmit(e.message ?: "Không thể lưu kết quả ôn tập.")
+                }
+            )
+        }
+    }
+
+    private suspend fun bumpStreakIfNeeded() {
+        val current = (preferencesState.value as? DataUiState.Success)?.data ?: return
+        val sdf = SimpleDateFormat("yyyy-MM-dd", Locale.US)
+        val cal = Calendar.getInstance()
+        val today = sdf.format(cal.time)
+        if (current.lastStudyDay == today) return
+
+        cal.add(Calendar.DAY_OF_YEAR, -1)
+        val yesterday = sdf.format(cal.time)
+        val nextStreak = if (current.lastStudyDay == yesterday) {
+            current.streakCount + 1
+        } else {
+            1
+        }
+        vocabStore.updatePreferences(
+            current.copy(
+                streakCount = nextStreak,
+                lastStudyDay = today
+            )
+        )
+    }
+
+    fun updatePreferences(transform: (UserPreferences) -> UserPreferences) {
+        val current = (preferencesState.value as? DataUiState.Success)?.data
+            ?: UserPreferences(userId = userId)
+        val updated = transform(current)
+        LocalWidgetCache.saveReminderConfig(appContext, updated)
+        ReminderScheduler.scheduleAll(appContext, LocalWidgetCache.getReminderConfig(appContext))
+        viewModelScope.launch {
+            val result = vocabStore.updatePreferences(updated)
+            result.onFailure { e ->
+                _toastMessage.tryEmit(e.message ?: "Không thể lưu cài đặt.")
+            }
+        }
+    }
+
+    fun seedStarterDeck() {
+        viewModelScope.launch {
+            val existing = (wordsState.value as? DataUiState.Success)?.data.orEmpty()
+            _isSaving.value = true
+            val result = vocabStore.seedStarterWords(existing)
+            _isSaving.value = false
+            result.fold(
+                onSuccess = { count ->
+                    if (count > 0) {
+                        _toastMessage.tryEmit("Đã thêm $count từ mẫu theo nhiều chủ đề!")
+                    } else {
+                        _toastMessage.tryEmit("Bạn đã có đủ toàn bộ từ mẫu rồi.")
+                    }
+                },
+                onFailure = { e ->
+                    _toastMessage.tryEmit(e.message ?: "Không thể thêm từ mẫu.")
+                }
+            )
+        }
+    }
+
+    fun sendTestNotification() {
+        val shown = ReminderScheduler.showVocabularyNotification(appContext, ReminderSlot.TEST)
+        if (shown) {
+            _toastMessage.tryEmit("Đã gửi thông báo ôn tập mẫu.")
+        } else {
+            _toastMessage.tryEmit("Vui lòng cấp quyền thông báo để nhận lời nhắc.")
+        }
+    }
+
+    fun refreshWidgetNow() {
+        val currentWords = (wordsState.value as? DataUiState.Success)?.data.orEmpty()
+        val currentPrefs = (preferencesState.value as? DataUiState.Success)?.data
+            ?: UserPreferences(userId = userId)
+        LocalWidgetCache.saveWords(appContext, currentWords, currentPrefs.selectedTopics)
+        LocalWidgetCache.advanceWidgetIndex(appContext)
+        VocabWidgetProvider.refreshAllWidgets(appContext)
+        _toastMessage.tryEmit("Đã chuyển từ tiếp theo trên widget.")
+    }
+
+    fun prepareForSignOut() {
+        LocalWidgetCache.clearOnSignOut(appContext)
+        VocabWidgetProvider.refreshAllWidgets(appContext)
+    }
+
+    override fun onCleared() {
+        ttsSpeaker.release()
+        super.onCleared()
+    }
+}

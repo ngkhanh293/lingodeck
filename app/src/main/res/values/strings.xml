@@ -1,0 +1,22 @@
+<resources>
+    <string name="app_name">LingoDeck</string>
+
+    <!-- Widget & Notifications -->
+    <string name="widget_description">Hiển thị nhanh một từ vựng tiếng Anh, phiên âm và nghĩa ngay trên màn hình chính.</string>
+    <string name="notification_channel_name">Nhắc nhở từ vựng hằng ngày</string>
+    <string name="notification_channel_desc">Gửi nhóm từ vựng ngẫu nhiên vào buổi sáng, trưa và tối để ôn tập nhanh.</string>
+
+    <!-- Auth / Welcome -->
+    <string name="welcome_title">Học từ vựng\ntinh gọn mỗi ngày</string>
+    <string name="welcome_subtitle">Nhắc nhở 3 lần sáng · trưa · tối, widget màn hình chính và thẻ ôn tập ngắt quãng hỗ trợ AI.</string>
+    <string name="sign_in_google">Tiếp tục với Google</string>
+    <string name="sign_in_note">Đăng nhập bằng tài khoản Google để đồng bộ bộ từ vựng và tiến độ ôn tập của bạn.</string>
+
+    <!-- Tabs -->
+    <string name="tab_today">Hôm nay</string>
+    <string name="tab_review">Ôn tập</string>
+    <string name="tab_library">Từ vựng</string>
+    <string name="tab_settings">Cài đặt</string>
+    <string name="action_add_word">Thêm từ mới</string>
+    <string name="action_back">Quay lại</string>
+</resources>

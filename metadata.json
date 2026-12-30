@@ -1,0 +1,6 @@
+{
+  "name": "LingoDeck",
+  "description": "Ứng dụng học từ vựng tiếng Anh tối giản với nhắc nhở 3 lần mỗi ngày, widget màn hình chính và ôn tập lặp lại ngắt quãng hỗ trợ AI.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

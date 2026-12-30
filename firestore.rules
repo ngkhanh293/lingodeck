@@ -1,0 +1,164 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidOptionalString(data, field, maxLen) {
+      return !(field in data) || (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    function isValidVocabWord(data, userId) {
+      return data.userId == userId &&
+             data.word is string && data.word.size() >= 1 && data.word.size() <= 120 &&
+             data.meaningVi is string && data.meaningVi.size() >= 1 && data.meaningVi.size() <= 500 &&
+             data.topic is string && data.topic.size() >= 1 && data.topic.size() <= 60 &&
+             isValidOptionalString(data, 'phonetic', 120) &&
+             isValidOptionalString(data, 'partOfSpeech', 60) &&
+             isValidOptionalString(data, 'simpleDefinitionEn', 500) &&
+             isValidOptionalString(data, 'exampleEn', 500) &&
+             isValidOptionalString(data, 'exampleVi', 500) &&
+             isValidOptionalString(data, 'memoryTipVi', 500) &&
+             (!('synonyms' in data) || (
+               data.synonyms is list &&
+               data.synonyms.size() <= 8 &&
+               (data.synonyms.size() == 0 || data.synonyms[0] is string)
+             )) &&
+             data.intervalDays is int && data.intervalDays >= 0 && data.intervalDays <= 36500 &&
+             data.easeFactor is number && data.easeFactor >= 1.3 && data.easeFactor <= 4.0 &&
+             data.repetitions is int && data.repetitions >= 0 && data.repetitions <= 100000 &&
+             data.lapses is int && data.lapses >= 0 && data.lapses <= 100000 &&
+             data.nextReviewAtMillis is int && data.nextReviewAtMillis >= 0 &&
+             data.lastReviewedAtMillis is int && data.lastReviewedAtMillis >= 0 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidUserPreferences(data, userId) {
+      return data.userId == userId &&
+             data.selectedTopics is list && data.selectedTopics.size() <= 20 &&
+             (data.selectedTopics.size() == 0 || data.selectedTopics[0] is string) &&
+             data.wordsPerReminder is int && data.wordsPerReminder >= 1 && data.wordsPerReminder <= 10 &&
+             data.remindersEnabled is bool &&
+             data.morningEnabled is bool &&
+             data.morningHour is int && data.morningHour >= 0 && data.morningHour <= 23 &&
+             data.morningMinute is int && data.morningMinute >= 0 && data.morningMinute <= 59 &&
+             data.noonEnabled is bool &&
+             data.noonHour is int && data.noonHour >= 0 && data.noonHour <= 23 &&
+             data.noonMinute is int && data.noonMinute >= 0 && data.noonMinute <= 59 &&
+             data.eveningEnabled is bool &&
+             data.eveningHour is int && data.eveningHour >= 0 && data.eveningHour <= 23 &&
+             data.eveningMinute is int && data.eveningMinute >= 0 && data.eveningMinute <= 59 &&
+             data.speechRate is number && data.speechRate >= 0.5 && data.speechRate <= 1.5 &&
+             data.streakCount is int && data.streakCount >= 0 && data.streakCount <= 100000 &&
+             data.lastStudyDay is string && data.lastStudyDay.size() <= 20 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    match /users/{userId}/words/{wordId} {
+      allow list: if isOwner(userId);
+      allow get: if isOwner(userId) && isValidId(wordId);
+
+      allow create: if isOwner(userId) &&
+                       isValidId(wordId) &&
+                       incoming().keys().hasAll([
+                         'userId', 'word', 'meaningVi', 'topic',
+                         'intervalDays', 'easeFactor', 'repetitions', 'lapses',
+                         'nextReviewAtMillis', 'lastReviewedAtMillis',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'word', 'phonetic', 'partOfSpeech', 'meaningVi',
+                         'simpleDefinitionEn', 'exampleEn', 'exampleVi', 'synonyms',
+                         'memoryTipVi', 'topic', 'intervalDays', 'easeFactor',
+                         'repetitions', 'lapses', 'nextReviewAtMillis',
+                         'lastReviewedAtMillis', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidVocabWord(incoming(), userId);
+
+      allow update: if isOwner(userId) &&
+                       isValidId(wordId) &&
+                       isValidVocabWord(incoming(), userId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt && (
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'intervalDays', 'easeFactor', 'repetitions', 'lapses',
+                           'nextReviewAtMillis', 'lastReviewedAtMillis', 'updatedAt'
+                         ]) ||
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'word', 'phonetic', 'partOfSpeech', 'meaningVi',
+                           'simpleDefinitionEn', 'exampleEn', 'exampleVi', 'synonyms',
+                           'memoryTipVi', 'topic', 'updatedAt'
+                         ])
+                       );
+
+      allow delete: if isOwner(userId) && isValidId(wordId);
+    }
+
+    match /users/{userId}/settings/{settingId} {
+      allow list: if isOwner(userId);
+      allow get: if isOwner(userId) && isValidId(settingId) && settingId == 'preferences';
+
+      allow create: if isOwner(userId) &&
+                       isValidId(settingId) &&
+                       settingId == 'preferences' &&
+                       incoming().keys().hasAll([
+                         'userId', 'selectedTopics', 'wordsPerReminder',
+                         'remindersEnabled', 'morningEnabled', 'morningHour', 'morningMinute',
+                         'noonEnabled', 'noonHour', 'noonMinute',
+                         'eveningEnabled', 'eveningHour', 'eveningMinute',
+                         'speechRate', 'streakCount', 'lastStudyDay',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'selectedTopics', 'wordsPerReminder',
+                         'remindersEnabled', 'morningEnabled', 'morningHour', 'morningMinute',
+                         'noonEnabled', 'noonHour', 'noonMinute',
+                         'eveningEnabled', 'eveningHour', 'eveningMinute',
+                         'speechRate', 'streakCount', 'lastStudyDay',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidUserPreferences(incoming(), userId);
+
+      allow update: if isOwner(userId) &&
+                       isValidId(settingId) &&
+                       settingId == 'preferences' &&
+                       isValidUserPreferences(incoming(), userId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'selectedTopics', 'wordsPerReminder',
+                         'remindersEnabled', 'morningEnabled', 'morningHour', 'morningMinute',
+                         'noonEnabled', 'noonHour', 'noonMinute',
+                         'eveningEnabled', 'eveningHour', 'eveningMinute',
+                         'speechRate', 'streakCount', 'lastStudyDay',
+                         'updatedAt'
+                       ]);
+
+      allow delete: if isOwner(userId) && isValidId(settingId) && settingId == 'preferences';
+    }
+  }
+}

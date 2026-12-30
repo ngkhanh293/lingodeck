@@ -1,0 +1,218 @@
+{
+  "entities": {
+    "VocabWord": {
+      "title": "VocabWord",
+      "description": "A user-owned English vocabulary flashcard with AI-enriched metadata and SM-2 spaced repetition state.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID."
+        },
+        "word": {
+          "type": "string",
+          "description": "The English word or phrase (1-120 chars)."
+        },
+        "phonetic": {
+          "type": "string",
+          "description": "IPA phonetic transcription."
+        },
+        "partOfSpeech": {
+          "type": "string",
+          "description": "Part of speech label (noun, verb, adj, etc.)."
+        },
+        "meaningVi": {
+          "type": "string",
+          "description": "Vietnamese translation and primary meaning."
+        },
+        "simpleDefinitionEn": {
+          "type": "string",
+          "description": "Short learner-friendly English definition."
+        },
+        "exampleEn": {
+          "type": "string",
+          "description": "Simple English example sentence."
+        },
+        "exampleVi": {
+          "type": "string",
+          "description": "Vietnamese translation of the example sentence."
+        },
+        "synonyms": {
+          "type": "array",
+          "description": "Up to 8 short synonym strings."
+        },
+        "memoryTipVi": {
+          "type": "string",
+          "description": "Short mnemonic or usage tip in Vietnamese."
+        },
+        "topic": {
+          "type": "string",
+          "description": "Topic category name."
+        },
+        "intervalDays": {
+          "type": "integer",
+          "description": "Current SM-2 interval in days."
+        },
+        "easeFactor": {
+          "type": "number",
+          "description": "SM-2 ease factor (1.3 to 4.0)."
+        },
+        "repetitions": {
+          "type": "integer",
+          "description": "Number of consecutive successful repetitions."
+        },
+        "lapses": {
+          "type": "integer",
+          "description": "Total number of times forgotten."
+        },
+        "nextReviewAtMillis": {
+          "type": "integer",
+          "description": "Next scheduled review epoch timestamp in milliseconds."
+        },
+        "lastReviewedAtMillis": {
+          "type": "integer",
+          "description": "Last review epoch timestamp in milliseconds (0 if never reviewed)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp written via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp written via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "userId",
+        "word",
+        "meaningVi",
+        "topic",
+        "intervalDays",
+        "easeFactor",
+        "repetitions",
+        "lapses",
+        "nextReviewAtMillis",
+        "lastReviewedAtMillis",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "UserPreferences": {
+      "title": "UserPreferences",
+      "description": "Per-user vocabulary topics, daily reminder schedule (morning/noon/evening), word batch size, and audio rate.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID."
+        },
+        "selectedTopics": {
+          "type": "array",
+          "description": "Up to 20 preferred topic names for daily reminders and widget rotation."
+        },
+        "wordsPerReminder": {
+          "type": "integer",
+          "description": "Number of words per notification batch (1 to 10)."
+        },
+        "remindersEnabled": {
+          "type": "boolean",
+          "description": "Master toggle for daily vocabulary reminders."
+        },
+        "morningEnabled": {
+          "type": "boolean",
+          "description": "Enable morning reminder notification."
+        },
+        "morningHour": {
+          "type": "integer",
+          "description": "Morning reminder hour (0-23)."
+        },
+        "morningMinute": {
+          "type": "integer",
+          "description": "Morning reminder minute (0-59)."
+        },
+        "noonEnabled": {
+          "type": "boolean",
+          "description": "Enable noon reminder notification."
+        },
+        "noonHour": {
+          "type": "integer",
+          "description": "Noon reminder hour (0-23)."
+        },
+        "noonMinute": {
+          "type": "integer",
+          "description": "Noon reminder minute (0-59)."
+        },
+        "eveningEnabled": {
+          "type": "boolean",
+          "description": "Enable evening reminder notification."
+        },
+        "eveningHour": {
+          "type": "integer",
+          "description": "Evening reminder hour (0-23)."
+        },
+        "eveningMinute": {
+          "type": "integer",
+          "description": "Evening reminder minute (0-59)."
+        },
+        "speechRate": {
+          "type": "number",
+          "description": "TextToSpeech playback speed (0.5 to 1.5)."
+        },
+        "streakCount": {
+          "type": "integer",
+          "description": "Consecutive study days count."
+        },
+        "lastStudyDay": {
+          "type": "string",
+          "description": "ISO date string (YYYY-MM-DD) of last review."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp written via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp written via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "userId",
+        "selectedTopics",
+        "wordsPerReminder",
+        "remindersEnabled",
+        "morningEnabled",
+        "morningHour",
+        "morningMinute",
+        "noonEnabled",
+        "noonHour",
+        "noonMinute",
+        "eveningEnabled",
+        "eveningHour",
+        "eveningMinute",
+        "speechRate",
+        "streakCount",
+        "lastStudyDay",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/words/{wordId}": {
+      "schema": {
+        "$ref": "#/entities/VocabWord"
+      },
+      "description": "User's personal English vocabulary flashcards and spaced repetition state."
+    },
+    "/users/{userId}/settings/{settingId}": {
+      "schema": {
+        "$ref": "#/entities/UserPreferences"
+      },
+      "description": "User's reminder times, topic preferences, speech rate, and study streak."
+    }
+  }
+}
