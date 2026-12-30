@@ -17,6 +17,13 @@ data class CachedWord(
     val topic: String
 )
 
+data class ReminderTimeSlot(
+    val id: Int,
+    val hour: Int,
+    val minute: Int,
+    val enabled: Boolean = true
+)
+
 data class CachedReminderConfig(
     val remindersEnabled: Boolean,
     val wordsPerReminder: Int,
@@ -29,7 +36,8 @@ data class CachedReminderConfig(
     val eveningEnabled: Boolean,
     val eveningHour: Int,
     val eveningMinute: Int,
-    val selectedTopics: List<String>
+    val selectedTopics: List<String>,
+    val customSlots: List<ReminderTimeSlot>
 )
 
 /**
@@ -41,6 +49,13 @@ object LocalWidgetCache {
     private const val KEY_WORDS_JSON = "cached_words_json"
     private const val KEY_WIDGET_INDEX = "widget_word_index"
     private const val KEY_REMINDER_CONFIG = "cached_reminder_config"
+    private const val KEY_CUSTOM_SLOTS = "custom_reminder_slots_json"
+
+    fun defaultSlots(): List<ReminderTimeSlot> = listOf(
+        ReminderTimeSlot(id = 1, hour = 7, minute = 30, enabled = true),
+        ReminderTimeSlot(id = 2, hour = 12, minute = 15, enabled = true),
+        ReminderTimeSlot(id = 3, hour = 20, minute = 30, enabled = true)
+    )
 
     fun saveWords(context: Context, words: List<VocabWord>, selectedTopics: List<String>) {
         val pool = if (selectedTopics.isNotEmpty()) {
@@ -97,7 +112,7 @@ object LocalWidgetCache {
                 }
                 if (list.isNotEmpty()) return list
             } catch (_: Exception) {
-                // Fall back to curated defaults below.
+                // Fall back to defaults below.
             }
         }
         return STARTER_WORDS.map {
@@ -129,6 +144,60 @@ object LocalWidgetCache {
         return Triple(words[nextIndex], nextIndex + 1, words.size)
     }
 
+    fun saveCustomSlots(context: Context, slots: List<ReminderTimeSlot>) {
+        val clean = slots.take(10).mapIndexed { index, slot ->
+            slot.copy(
+                id = index + 1,
+                hour = slot.hour.coerceIn(0, 23),
+                minute = slot.minute.coerceIn(0, 59)
+            )
+        }
+        val arr = JSONArray()
+        clean.forEach { slot ->
+            arr.put(
+                JSONObject().apply {
+                    put("id", slot.id)
+                    put("hour", slot.hour)
+                    put("minute", slot.minute)
+                    put("enabled", slot.enabled)
+                }
+            )
+        }
+        context.applicationContext
+            .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putString(KEY_CUSTOM_SLOTS, arr.toString())
+            .apply()
+    }
+
+    fun getCustomSlots(context: Context): List<ReminderTimeSlot> {
+        val raw = context.applicationContext
+            .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getString(KEY_CUSTOM_SLOTS, null)
+        if (!raw.isNullOrBlank()) {
+            try {
+                val arr = JSONArray(raw)
+                val parsed = buildList {
+                    for (i in 0 until arr.length()) {
+                        val o = arr.optJSONObject(i) ?: continue
+                        add(
+                            ReminderTimeSlot(
+                                id = o.optInt("id", i + 1).coerceIn(1, 10),
+                                hour = o.optInt("hour", 8).coerceIn(0, 23),
+                                minute = o.optInt("minute", 0).coerceIn(0, 59),
+                                enabled = o.optBoolean("enabled", true)
+                            )
+                        )
+                    }
+                }
+                if (parsed.isNotEmpty()) return parsed
+            } catch (_: Exception) {
+                // Fall back to defaults below.
+            }
+        }
+        return defaultSlots()
+    }
+
     fun saveReminderConfig(context: Context, prefs: UserPreferences) {
         val json = JSONObject().apply {
             put("remindersEnabled", prefs.remindersEnabled)
@@ -152,6 +221,7 @@ object LocalWidgetCache {
     }
 
     fun getReminderConfig(context: Context): CachedReminderConfig {
+        val slots = getCustomSlots(context)
         val raw = context.applicationContext
             .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .getString(KEY_REMINDER_CONFIG, null)
@@ -179,7 +249,8 @@ object LocalWidgetCache {
                     eveningEnabled = o.optBoolean("eveningEnabled", true),
                     eveningHour = o.optInt("eveningHour", 20).coerceIn(0, 23),
                     eveningMinute = o.optInt("eveningMinute", 30).coerceIn(0, 59),
-                    selectedTopics = topics
+                    selectedTopics = topics,
+                    customSlots = slots
                 )
             } catch (_: Exception) {
                 // Use defaults below.
@@ -197,7 +268,8 @@ object LocalWidgetCache {
             eveningEnabled = true,
             eveningHour = 20,
             eveningMinute = 30,
-            selectedTopics = DEFAULT_TOPICS.take(4)
+            selectedTopics = DEFAULT_TOPICS.take(4),
+            customSlots = slots
         )
     }
 

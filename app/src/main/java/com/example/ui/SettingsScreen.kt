@@ -28,15 +28,14 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.Bedtime
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.LibraryAdd
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Remove
+import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.VolumeUp
-import androidx.compose.material.icons.rounded.WbSunny
-import androidx.compose.material.icons.rounded.WbTwilight
 import androidx.compose.material.icons.rounded.Widgets
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
@@ -68,14 +67,14 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import com.example.core.TtsSpeaker
 import com.example.data.LocalWidgetCache
+import com.example.data.ReminderTimeSlot
 import com.example.model.DEFAULT_TOPICS
 import com.example.model.UserPreferences
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.LoraFontFamily
 import com.example.widget.VocabWidgetProvider
-
-private enum class EditingTimeSlot { MORNING, NOON, EVENING }
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -83,6 +82,8 @@ fun SettingsScreen(
     userEmail: String?,
     userDisplayName: String?,
     preferences: UserPreferences,
+    reminderSlots: List<ReminderTimeSlot> = LocalWidgetCache.defaultSlots(),
+    onUpdateReminderSlots: (List<ReminderTimeSlot>) -> Unit = {},
     availableTopics: List<String> = DEFAULT_TOPICS,
     onAddCustomTopic: (String) -> Unit = {},
     onUpdatePreferences: ((UserPreferences) -> UserPreferences) -> Unit,
@@ -94,7 +95,8 @@ fun SettingsScreen(
     onShowMessage: (String) -> Unit
 ) {
     val context = LocalContext.current
-    var editingSlot by remember { mutableStateOf<EditingTimeSlot?>(null) }
+    var editingSlotIndex by remember { mutableStateOf<Int?>(null) }
+    val hasGoogleTts = remember(context) { TtsSpeaker.hasGoogleTts(context) }
 
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
@@ -335,33 +337,81 @@ fun SettingsScreen(
                         color = MaterialTheme.colorScheme.outlineVariant
                     )
 
-                    TimeSlotRow(
-                        icon = Icons.Rounded.WbTwilight,
-                        label = "Buổi sáng",
-                        time = formatClock(preferences.morningHour, preferences.morningMinute),
-                        checked = preferences.morningEnabled,
-                        enabled = preferences.remindersEnabled,
-                        onPickTime = { editingSlot = EditingTimeSlot.MORNING },
-                        onToggle = { v -> onUpdatePreferences { it.copy(morningEnabled = v) } }
-                    )
-                    TimeSlotRow(
-                        icon = Icons.Rounded.WbSunny,
-                        label = "Buổi trưa",
-                        time = formatClock(preferences.noonHour, preferences.noonMinute),
-                        checked = preferences.noonEnabled,
-                        enabled = preferences.remindersEnabled,
-                        onPickTime = { editingSlot = EditingTimeSlot.NOON },
-                        onToggle = { v -> onUpdatePreferences { it.copy(noonEnabled = v) } }
-                    )
-                    TimeSlotRow(
-                        icon = Icons.Rounded.Bedtime,
-                        label = "Buổi tối",
-                        time = formatClock(preferences.eveningHour, preferences.eveningMinute),
-                        checked = preferences.eveningEnabled,
-                        enabled = preferences.remindersEnabled,
-                        onPickTime = { editingSlot = EditingTimeSlot.EVENING },
-                        onToggle = { v -> onUpdatePreferences { it.copy(eveningEnabled = v) } }
-                    )
+                    // Number of daily reminders stepper (1..10)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Số lần nhắc mỗi ngày",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            IconButton(
+                                onClick = {
+                                    if (reminderSlots.size > 1) {
+                                        onUpdateReminderSlots(reminderSlots.dropLast(1))
+                                    }
+                                },
+                                enabled = reminderSlots.size > 1
+                            ) {
+                                Icon(Icons.Rounded.Remove, contentDescription = "Giảm số lần nhắc")
+                            }
+                            Text(
+                                text = "${reminderSlots.size}",
+                                style = MaterialTheme.typography.titleMedium.copy(fontFamily = JetBrainsMonoFontFamily),
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            IconButton(
+                                onClick = {
+                                    if (reminderSlots.size < 10) {
+                                        val lastHour = reminderSlots.lastOrNull()?.hour ?: 8
+                                        val nextHour = (lastHour + 3) % 24
+                                        onUpdateReminderSlots(
+                                            reminderSlots + ReminderTimeSlot(
+                                                id = reminderSlots.size + 1,
+                                                hour = nextHour,
+                                                minute = 0,
+                                                enabled = true
+                                            )
+                                        )
+                                    }
+                                },
+                                enabled = reminderSlots.size < 10
+                            ) {
+                                Icon(Icons.Rounded.Add, contentDescription = "Thêm mốc giờ nhắc")
+                            }
+                        }
+                    }
+
+                    Spacer(Modifier.height(6.dp))
+
+                    // Dynamic list of clickable clock slots (1 row per reminder)
+                    reminderSlots.forEachIndexed { idx, slot ->
+                        TimeSlotRow(
+                            icon = Icons.Rounded.Schedule,
+                            label = "Lần ${idx + 1}",
+                            time = formatClock(slot.hour, slot.minute),
+                            checked = slot.enabled,
+                            enabled = preferences.remindersEnabled,
+                            showRemove = reminderSlots.size > 1,
+                            onPickTime = { editingSlotIndex = idx },
+                            onToggle = { v ->
+                                val next = reminderSlots.mapIndexed { i, s ->
+                                    if (i == idx) s.copy(enabled = v) else s
+                                }
+                                onUpdateReminderSlots(next)
+                            },
+                            onRemove = {
+                                onUpdateReminderSlots(reminderSlots.filterIndexed { i, _ -> i != idx })
+                            }
+                        )
+                    }
 
                     Spacer(Modifier.height(10.dp))
 
@@ -483,6 +533,14 @@ fun SettingsScreen(
                             )
                         }
                     }
+                    if (!hasGoogleTts) {
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            text = "Từ đơn đã ưu tiên giọng người bản xứ online. Để đọc câu ví dụ chuẩn hơn, cài thêm \"Speech Recognition & Synthesis\" của Google.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
 
                     HorizontalDivider(
                         modifier = Modifier.padding(vertical = 10.dp),
@@ -539,50 +597,34 @@ fun SettingsScreen(
         }
     }
 
-    // Material 3 Time Picker Dialog for Morning / Noon / Evening
-    val activeSlot = editingSlot
-    if (activeSlot != null) {
-        val (initHour, initMin, slotTitle) = when (activeSlot) {
-            EditingTimeSlot.MORNING -> Triple(preferences.morningHour, preferences.morningMinute, "Giờ nhắc buổi sáng")
-            EditingTimeSlot.NOON -> Triple(preferences.noonHour, preferences.noonMinute, "Giờ nhắc buổi trưa")
-            EditingTimeSlot.EVENING -> Triple(preferences.eveningHour, preferences.eveningMinute, "Giờ nhắc buổi tối")
-        }
+    // Material 3 Time Picker Dialog for any custom reminder slot
+    val activeIdx = editingSlotIndex
+    val activeSlot = activeIdx?.let { reminderSlots.getOrNull(it) }
+    if (activeIdx != null && activeSlot != null) {
         val pickerState = rememberTimePickerState(
-            initialHour = initHour,
-            initialMinute = initMin,
+            initialHour = activeSlot.hour,
+            initialMinute = activeSlot.minute,
             is24Hour = true
         )
         AlertDialog(
-            onDismissRequest = { editingSlot = null },
-            title = { Text(slotTitle) },
+            onDismissRequest = { editingSlotIndex = null },
+            title = { Text("Giờ nhắc lần ${activeIdx + 1}") },
             text = { TimePicker(state = pickerState) },
             confirmButton = {
                 TextButton(
                     onClick = {
-                        onUpdatePreferences { current ->
-                            when (activeSlot) {
-                                EditingTimeSlot.MORNING -> current.copy(
-                                    morningHour = pickerState.hour,
-                                    morningMinute = pickerState.minute
-                                )
-                                EditingTimeSlot.NOON -> current.copy(
-                                    noonHour = pickerState.hour,
-                                    noonMinute = pickerState.minute
-                                )
-                                EditingTimeSlot.EVENING -> current.copy(
-                                    eveningHour = pickerState.hour,
-                                    eveningMinute = pickerState.minute
-                                )
-                            }
+                        val updated = reminderSlots.mapIndexed { i, s ->
+                            if (i == activeIdx) s.copy(hour = pickerState.hour, minute = pickerState.minute) else s
                         }
-                        editingSlot = null
+                        onUpdateReminderSlots(updated)
+                        editingSlotIndex = null
                     }
                 ) {
                     Text("Lưu")
                 }
             },
             dismissButton = {
-                TextButton(onClick = { editingSlot = null }) {
+                TextButton(onClick = { editingSlotIndex = null }) {
                     Text("Hủy")
                 }
             }
@@ -620,8 +662,10 @@ private fun TimeSlotRow(
     time: String,
     checked: Boolean,
     enabled: Boolean,
+    showRemove: Boolean = false,
     onPickTime: () -> Unit,
-    onToggle: (Boolean) -> Unit
+    onToggle: (Boolean) -> Unit,
+    onRemove: () -> Unit = {}
 ) {
     Row(
         modifier = Modifier
@@ -667,6 +711,19 @@ private fun TimeSlotRow(
                 enabled = enabled,
                 onCheckedChange = onToggle
             )
+            if (showRemove) {
+                IconButton(
+                    onClick = onRemove,
+                    modifier = Modifier.size(32.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Close,
+                        contentDescription = "Xóa mốc giờ",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+            }
         }
     }
 }

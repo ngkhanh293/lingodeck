@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.example.core.TtsSpeaker
 import com.example.data.AiWordRepository
 import com.example.data.LocalWidgetCache
+import com.example.data.ReminderTimeSlot
 import com.example.data.VocabStore
 import com.example.domain.SrsEngine
 import com.example.model.AiWordDraft
@@ -13,7 +14,6 @@ import com.example.model.ReviewRating
 import com.example.model.UserPreferences
 import com.example.model.VocabWord
 import com.example.notifications.ReminderScheduler
-import com.example.notifications.ReminderSlot
 import com.example.widget.VocabWidgetProvider
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
@@ -75,6 +75,9 @@ class LingoViewModel(
 
     private val _shuffleSeed = MutableStateFlow(System.currentTimeMillis())
     val shuffleSeed: StateFlow<Long> = _shuffleSeed.asStateFlow()
+
+    private val _reminderSlots = MutableStateFlow(LocalWidgetCache.getCustomSlots(appContext))
+    val reminderSlots: StateFlow<List<ReminderTimeSlot>> = _reminderSlots.asStateFlow()
 
     val wordsState: StateFlow<DataUiState<List<VocabWord>>> = vocabStore.observeWords()
         .map<List<VocabWord>, DataUiState<List<VocabWord>>> { words ->
@@ -408,8 +411,22 @@ class LingoViewModel(
         }
     }
 
+    fun updateReminderSlots(slots: List<ReminderTimeSlot>) {
+        val clean = slots.take(10).mapIndexed { index, slot ->
+            slot.copy(
+                id = index + 1,
+                hour = slot.hour.coerceIn(0, 23),
+                minute = slot.minute.coerceIn(0, 59)
+            )
+        }
+        if (clean.isEmpty()) return
+        _reminderSlots.value = clean
+        LocalWidgetCache.saveCustomSlots(appContext, clean)
+        ReminderScheduler.scheduleAll(appContext, LocalWidgetCache.getReminderConfig(appContext))
+    }
+
     fun sendTestNotification() {
-        val shown = ReminderScheduler.showVocabularyNotification(appContext, ReminderSlot.TEST)
+        val shown = ReminderScheduler.showVocabularyNotification(appContext, "Ôn tập nhanh")
         if (shown) {
             _toastMessage.tryEmit("Đã gửi thông báo ôn tập mẫu.")
         } else {

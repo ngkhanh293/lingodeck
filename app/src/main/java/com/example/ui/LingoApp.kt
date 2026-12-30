@@ -142,6 +142,7 @@ private fun AuthenticatedShell(
     val aiBatchState by vm.aiBatchState.collectAsStateWithLifecycle()
     val isSaving by vm.isSaving.collectAsStateWithLifecycle()
     val shuffleSeed by vm.shuffleSeed.collectAsStateWithLifecycle()
+    val reminderSlots by vm.reminderSlots.collectAsStateWithLifecycle()
 
     val snackbarHostState = remember { SnackbarHostState() }
     LaunchedEffect(Unit) {
@@ -326,6 +327,8 @@ private fun AuthenticatedShell(
                                     userEmail = userEmail,
                                     userDisplayName = userDisplayName,
                                     preferences = prefs,
+                                    reminderSlots = reminderSlots,
+                                    onUpdateReminderSlots = { vm.updateReminderSlots(it) },
                                     availableTopics = availableTopics,
                                     onAddCustomTopic = { vm.addCustomTopic(it) },
                                     onUpdatePreferences = { vm.updatePreferences(it) },

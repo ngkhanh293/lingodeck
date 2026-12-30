@@ -15,22 +15,15 @@ import com.example.data.CachedReminderConfig
 import com.example.data.LocalWidgetCache
 import java.util.Calendar
 
-enum class ReminderSlot(val requestCode: Int, val labelVi: String, val notifId: Int) {
-    MORNING(1001, "Buổi sáng", 2001),
-    NOON(1002, "Buổi trưa", 2002),
-    EVENING(1003, "Buổi tối", 2003),
-    TEST(1099, "Ôn tập nhanh", 2099);
-
-    companion object {
-        fun fromName(raw: String?): ReminderSlot =
-            entries.firstOrNull { it.name == raw } ?: TEST
-    }
-}
-
 object ReminderScheduler {
     const val CHANNEL_ID = "lingodeck_daily_reminders"
-    const val EXTRA_SLOT = "extra_reminder_slot"
+    const val EXTRA_SLOT_LABEL = "extra_reminder_slot_label"
+    const val EXTRA_NOTIF_ID = "extra_reminder_notif_id"
     const val EXTRA_OPEN_REVIEW = "extra_open_review"
+    private const val MAX_DYNAMIC_SLOTS = 10
+    private const val BASE_REQUEST_CODE = 1000
+    private const val BASE_NOTIF_ID = 2000
+    const val TEST_NOTIF_ID = 2099
 
     fun ensureChannel(context: Context) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -46,39 +39,47 @@ object ReminderScheduler {
         }
     }
 
-    fun scheduleAll(context: Context, config: CachedReminderConfig = LocalWidgetCache.getReminderConfig(context)) {
+    fun scheduleAll(
+        context: Context,
+        config: CachedReminderConfig = LocalWidgetCache.getReminderConfig(context)
+    ) {
         ensureChannel(context)
-        if (!config.remindersEnabled) {
-            cancelAll(context)
-            return
+        cancelAll(context)
+        if (!config.remindersEnabled) return
+
+        config.customSlots.take(MAX_DYNAMIC_SLOTS).forEachIndexed { idx, slot ->
+            if (!slot.enabled) return@forEachIndexed
+            val slotNum = idx + 1
+            scheduleSlot(
+                context = context,
+                requestCode = BASE_REQUEST_CODE + slotNum,
+                notifId = BASE_NOTIF_ID + slotNum,
+                label = "Lần $slotNum",
+                hour = slot.hour,
+                minute = slot.minute
+            )
         }
-        scheduleSlot(context, ReminderSlot.MORNING, config.morningEnabled, config.morningHour, config.morningMinute)
-        scheduleSlot(context, ReminderSlot.NOON, config.noonEnabled, config.noonHour, config.noonMinute)
-        scheduleSlot(context, ReminderSlot.EVENING, config.eveningEnabled, config.eveningHour, config.eveningMinute)
     }
 
-    fun scheduleSlot(
+    private fun scheduleSlot(
         context: Context,
-        slot: ReminderSlot,
-        enabled: Boolean,
+        requestCode: Int,
+        notifId: Int,
+        label: String,
         hour: Int,
         minute: Int
     ) {
         val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
         val intent = Intent(context, ReminderReceiver::class.java).apply {
-            putExtra(EXTRA_SLOT, slot.name)
+            putExtra(EXTRA_SLOT_LABEL, label)
+            putExtra(EXTRA_NOTIF_ID, notifId)
         }
         val pendingIntent = PendingIntent.getBroadcast(
             context,
-            slot.requestCode,
+            requestCode,
             intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-
-        if (!enabled) {
-            alarmManager.cancel(pendingIntent)
-            return
-        }
 
         val triggerAt = Calendar.getInstance().apply {
             set(Calendar.HOUR_OF_DAY, hour.coerceIn(0, 23))
@@ -90,7 +91,6 @@ object ReminderScheduler {
             }
         }.timeInMillis
 
-        // Inexact daily repeat avoids restricted exact-alarm permissions while keeping Play policy compliance.
         alarmManager.setInexactRepeating(
             AlarmManager.RTC_WAKEUP,
             triggerAt,
@@ -101,11 +101,11 @@ object ReminderScheduler {
 
     fun cancelAll(context: Context) {
         val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
-        listOf(ReminderSlot.MORNING, ReminderSlot.NOON, ReminderSlot.EVENING).forEach { slot ->
+        for (slotNum in 1..MAX_DYNAMIC_SLOTS) {
             val intent = Intent(context, ReminderReceiver::class.java)
             val pi = PendingIntent.getBroadcast(
                 context,
-                slot.requestCode,
+                BASE_REQUEST_CODE + slotNum,
                 intent,
                 PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE
             )
@@ -115,13 +115,17 @@ object ReminderScheduler {
         }
     }
 
-    fun showVocabularyNotification(context: Context, slot: ReminderSlot): Boolean {
+    fun showVocabularyNotification(
+        context: Context,
+        label: String = "Ôn tập",
+        notifId: Int = TEST_NOTIF_ID
+    ): Boolean {
         ensureChannel(context)
         val config = LocalWidgetCache.getReminderConfig(context)
         val batch = LocalWidgetCache.pickRandomBatch(context, config.wordsPerReminder)
         if (batch.isEmpty()) return false
 
-        val title = "${slot.labelVi} · ${batch.size} từ ôn tập"
+        val title = "$label · ${batch.size} từ ôn tập"
         val summary = batch.joinToString(" · ") { item ->
             val pos = if (item.partOfSpeech.isNotBlank()) " (${item.partOfSpeech})" else ""
             "${item.word}$pos"
@@ -139,7 +143,7 @@ object ReminderScheduler {
         }
         val contentIntent = PendingIntent.getActivity(
             context,
-            slot.notifId,
+            notifId,
             openIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
@@ -155,7 +159,7 @@ object ReminderScheduler {
             .build()
 
         return try {
-            NotificationManagerCompat.from(context).notify(slot.notifId, notification)
+            NotificationManagerCompat.from(context).notify(notifId, notification)
             true
         } catch (_: SecurityException) {
             false

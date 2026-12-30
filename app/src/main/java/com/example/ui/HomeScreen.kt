@@ -26,18 +26,9 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.LocalFireDepartment
-import androidx.compose.material.icons.rounded.NotificationsActive
-import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.VolumeUp
-import androidx.compose.material.icons.rounded.WbSunny
-import androidx.compose.material.icons.rounded.WbTwilight
-import androidx.compose.material.icons.rounded.Bedtime
-import androidx.compose.material.icons.rounded.Widgets
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -54,7 +45,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -62,9 +52,7 @@ import androidx.compose.ui.unit.dp
 import com.example.domain.SrsEngine
 import com.example.model.UserPreferences
 import com.example.model.VocabWord
-import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.LoraFontFamily
-import java.util.Locale
 import kotlin.random.Random
 
 @Composable
@@ -105,43 +93,29 @@ fun HomeScreen(
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
-                .widthIn(max = 600.dp),
-            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+                .widthIn(max = 560.dp),
+            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 18.dp),
+            verticalArrangement = Arrangement.spacedBy(18.dp)
         ) {
-            // Top editorial header
+            // Minimal header
             item {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "LingoDeck",
-                            style = MaterialTheme.typography.headlineLarge,
-                            color = MaterialTheme.colorScheme.onBackground
-                        )
-                        Text(
-                            text = if (dueWords.isNotEmpty()) {
-                                "Hôm nay có ${dueWords.size} từ đến hạn ôn tập"
-                            } else if (words.isNotEmpty()) {
-                                "Tuyệt vời! Bạn đã hoàn thành lịch ôn hôm nay"
-                            } else {
-                                "Thêm từ đầu tiên hoặc nạp bộ từ mẫu"
-                            },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
+                    Text(
+                        text = "Hôm nay",
+                        style = MaterialTheme.typography.headlineLarge,
+                        color = MaterialTheme.colorScheme.onBackground
+                    )
 
-                    // Streak chip
                     Surface(
                         shape = RoundedCornerShape(100.dp),
                         color = MaterialTheme.colorScheme.tertiaryContainer
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
@@ -149,10 +123,10 @@ fun HomeScreen(
                                 imageVector = Icons.Rounded.LocalFireDepartment,
                                 contentDescription = "Chuỗi ngày học",
                                 tint = MaterialTheme.colorScheme.tertiary,
-                                modifier = Modifier.size(16.dp)
+                                modifier = Modifier.size(15.dp)
                             )
                             Text(
-                                text = "${preferences.streakCount} ngày",
+                                text = "${preferences.streakCount}",
                                 style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
                                 color = MaterialTheme.colorScheme.onTertiaryContainer
                             )
@@ -161,7 +135,6 @@ fun HomeScreen(
                 }
             }
 
-            // Empty starter state
             if (words.isEmpty()) {
                 item {
                     Surface(
@@ -177,26 +150,26 @@ fun HomeScreen(
                             Surface(
                                 shape = CircleShape,
                                 color = MaterialTheme.colorScheme.primaryContainer,
-                                modifier = Modifier.size(56.dp)
+                                modifier = Modifier.size(52.dp)
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
                                     Icon(
                                         imageVector = Icons.Rounded.AutoAwesome,
                                         contentDescription = null,
                                         tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(28.dp)
+                                        modifier = Modifier.size(26.dp)
                                     )
                                 }
                             }
                             Spacer(Modifier.height(14.dp))
                             Text(
-                                text = "Bắt đầu bộ từ vựng của riêng bạn",
+                                text = "Chưa có từ vựng nào",
                                 style = MaterialTheme.typography.titleLarge,
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             Spacer(Modifier.height(6.dp))
                             Text(
-                                text = "Nhập bất kỳ từ tiếng Anh nào để AI tự điền nghĩa, phiên âm và ví dụ — hoặc thêm nhanh 9 từ mẫu đã soạn sẵn.",
+                                text = "Bấm nút + để thêm từ bằng AI, hoặc nạp nhanh 9 từ mẫu.",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -211,7 +184,7 @@ fun HomeScreen(
                             ) {
                                 Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.width(8.dp))
-                                Text("Thêm từ đầu tiên với AI")
+                                Text("Thêm từ đầu tiên")
                             }
                             Spacer(Modifier.height(8.dp))
                             OutlinedButton(
@@ -223,21 +196,21 @@ fun HomeScreen(
                                     .height(48.dp)
                                     .testTag("seed_starter_button")
                             ) {
-                                Text("Thêm 9 từ mẫu theo chủ đề")
+                                Text("Thêm 9 từ mẫu")
                             }
                         }
                     }
                 }
             } else {
-                // Featured Word Hero Card (interactive tap to reveal)
+                // Single calm hero card
                 featuredWord?.let { featured ->
                     item {
                         Surface(
-                            shape = RoundedCornerShape(28.dp),
+                            shape = RoundedCornerShape(26.dp),
                             color = MaterialTheme.colorScheme.primary,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(28.dp))
+                                .clip(RoundedCornerShape(26.dp))
                                 .clickable { revealFeatured = !revealFeatured }
                                 .testTag("featured_word_card")
                         ) {
@@ -247,7 +220,7 @@ fun HomeScreen(
                                         Brush.linearGradient(
                                             colors = listOf(
                                                 MaterialTheme.colorScheme.primary,
-                                                MaterialTheme.colorScheme.primary.copy(alpha = 0.86f)
+                                                MaterialTheme.colorScheme.primary.copy(alpha = 0.88f)
                                             )
                                         )
                                     )
@@ -259,17 +232,11 @@ fun HomeScreen(
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.SpaceBetween
                                     ) {
-                                        Surface(
-                                            shape = RoundedCornerShape(100.dp),
-                                            color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.16f)
-                                        ) {
-                                            Text(
-                                                text = "TỪ NỔI BẬT · ${featured.topic}",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = MaterialTheme.colorScheme.onPrimary,
-                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                                            )
-                                        }
+                                        Text(
+                                            text = featured.topic,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.78f)
+                                        )
                                         IconButton(
                                             onClick = { onSpeak(featured.word) },
                                             modifier = Modifier.testTag("featured_speak_button")
@@ -282,8 +249,6 @@ fun HomeScreen(
                                         }
                                     }
 
-                                    Spacer(Modifier.height(6.dp))
-
                                     Text(
                                         text = featured.word,
                                         style = MaterialTheme.typography.displayLarge,
@@ -292,40 +257,29 @@ fun HomeScreen(
                                         overflow = TextOverflow.Ellipsis
                                     )
 
-                                    if (featured.phonetic.isNotBlank() || featured.partOfSpeech.isNotBlank()) {
+                                    if (featured.partOfSpeech.isNotBlank()) {
                                         Text(
-                                            text = listOf(featured.phonetic, featured.partOfSpeech)
-                                                .filter { it.isNotBlank() }
-                                                .joinToString(" · "),
-                                            style = MaterialTheme.typography.bodySmall.copy(fontFamily = JetBrainsMonoFontFamily),
-                                            color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.82f)
+                                            text = "(${featured.partOfSpeech})",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.75f)
                                         )
                                     }
 
                                     Spacer(Modifier.height(14.dp))
 
                                     AnimatedVisibility(visible = revealFeatured) {
-                                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                            Text(
-                                                text = featured.meaningVi,
-                                                style = MaterialTheme.typography.titleMedium,
-                                                color = MaterialTheme.colorScheme.onPrimary
-                                            )
-                                            if (featured.exampleEn.isNotBlank()) {
-                                                Text(
-                                                    text = "\"${featured.exampleEn}\"",
-                                                    style = MaterialTheme.typography.bodySmall,
-                                                    color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.82f)
-                                                )
-                                            }
-                                        }
+                                        Text(
+                                            text = featured.meaningVi,
+                                            style = MaterialTheme.typography.titleMedium,
+                                            color = MaterialTheme.colorScheme.onPrimary
+                                        )
                                     }
 
                                     if (!revealFeatured) {
                                         Text(
-                                            text = "Chạm để xem nghĩa và câu ví dụ",
+                                            text = "Chạm để xem nghĩa",
                                             style = MaterialTheme.typography.labelMedium,
-                                            color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.72f)
+                                            color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.65f)
                                         )
                                     }
                                 }
@@ -334,48 +288,19 @@ fun HomeScreen(
                     }
                 }
 
-                // Compact metrics + Review CTA row
+                // Single primary CTA + light inline summary
                 item {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        MetricTile(
-                            label = "Đến hạn",
-                            value = "${dueWords.size}",
-                            accent = MaterialTheme.colorScheme.secondary,
-                            modifier = Modifier.weight(1f)
-                        )
-                        MetricTile(
-                            label = "Tổng từ",
-                            value = "${words.size}",
-                            accent = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.weight(1f)
-                        )
-                        MetricTile(
-                            label = "Thuộc vững",
-                            value = "$masteredCount",
-                            accent = MaterialTheme.colorScheme.tertiary,
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-                }
-
-                item {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Button(
                             onClick = onStartReview,
                             shape = RoundedCornerShape(18.dp),
                             modifier = Modifier
-                                .weight(1.4f)
+                                .fillMaxWidth()
                                 .height(52.dp)
                                 .testTag("home_start_review_button")
                         ) {
                             Text(
-                                text = if (dueWords.isNotEmpty()) "Ôn tập (${dueWords.size})" else "Luyện tập thêm",
+                                text = if (dueWords.isNotEmpty()) "Ôn tập (${dueWords.size} từ)" else "Ôn tập thêm",
                                 style = MaterialTheme.typography.labelLarge
                             )
                             Spacer(Modifier.width(6.dp))
@@ -385,336 +310,100 @@ fun HomeScreen(
                                 modifier = Modifier.size(18.dp)
                             )
                         }
-                        FilledTonalButton(
-                            onClick = onOpenAddWord,
-                            shape = RoundedCornerShape(18.dp),
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(52.dp)
-                                .testTag("home_add_word_button")
-                        ) {
-                            Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text("Thêm từ AI", style = MaterialTheme.typography.labelLarge)
-                        }
+
+                        Text(
+                            text = "${dueWords.size} đến hạn  ·  ${words.size} tổng từ  ·  $masteredCount đã vững",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 4.dp)
+                        )
                     }
                 }
 
-                // Daily 3-slot reminder schedule preview
-                item {
-                    Surface(
-                        shape = RoundedCornerShape(22.dp),
-                        color = MaterialTheme.colorScheme.surface,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column(modifier = Modifier.padding(16.dp)) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.NotificationsActive,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.secondary,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                    Text(
-                                        text = "Nhắc nhở 3 lần/ngày",
-                                        style = MaterialTheme.typography.titleMedium,
-                                        color = MaterialTheme.colorScheme.onSurface
-                                    )
-                                }
-                                Text(
-                                    text = "${preferences.wordsPerReminder} từ / lần",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.primary
-                                )
-                            }
-
-                            Spacer(Modifier.height(12.dp))
-
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                ScheduleChip(
-                                    icon = Icons.Rounded.WbTwilight,
-                                    label = "Sáng",
-                                    time = formatClock(preferences.morningHour, preferences.morningMinute),
-                                    enabled = preferences.remindersEnabled && preferences.morningEnabled,
-                                    modifier = Modifier.weight(1f)
-                                )
-                                ScheduleChip(
-                                    icon = Icons.Rounded.WbSunny,
-                                    label = "Trưa",
-                                    time = formatClock(preferences.noonHour, preferences.noonMinute),
-                                    enabled = preferences.remindersEnabled && preferences.noonEnabled,
-                                    modifier = Modifier.weight(1f)
-                                )
-                                ScheduleChip(
-                                    icon = Icons.Rounded.Bedtime,
-                                    label = "Tối",
-                                    time = formatClock(preferences.eveningHour, preferences.eveningMinute),
-                                    enabled = preferences.remindersEnabled && preferences.eveningEnabled,
-                                    modifier = Modifier.weight(1f)
-                                )
-                            }
-
-                            Spacer(Modifier.height(10.dp))
-
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                OutlinedButton(
-                                    onClick = onSendTestNotification,
-                                    shape = RoundedCornerShape(14.dp),
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .height(48.dp)
-                                        .testTag("home_test_notif_button")
-                                ) {
-                                    Text("Thử thông báo", style = MaterialTheme.typography.labelMedium)
-                                }
-                                OutlinedButton(
-                                    onClick = onOpenSettings,
-                                    shape = RoundedCornerShape(14.dp),
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .height(48.dp)
-                                ) {
-                                    Icon(Icons.Rounded.Schedule, contentDescription = null, modifier = Modifier.size(16.dp))
-                                    Spacer(Modifier.width(6.dp))
-                                    Text("Đổi giờ", style = MaterialTheme.typography.labelMedium)
-                                }
-                            }
-                        }
-                    }
-                }
-
-                // Today's random group section header
+                // Clean today's random list
                 item {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Column {
-                            Text(
-                                text = "Nhóm từ ôn nhanh hôm nay",
-                                style = MaterialTheme.typography.titleMedium,
-                                color = MaterialTheme.colorScheme.onBackground
-                            )
-                            Text(
-                                text = "Chọn ngẫu nhiên từ chủ đề bạn đã bật",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
+                        Text(
+                            text = "Gợi ý hôm nay",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onBackground
+                        )
                         IconButton(
                             onClick = onReshuffle,
-                            modifier = Modifier.testTag("reshuffle_batch_button")
+                            modifier = Modifier.testTag("reshuffle_button")
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.Shuffle,
-                                contentDescription = "Đổi nhóm từ ngẫu nhiên",
-                                tint = MaterialTheme.colorScheme.primary
+                                contentDescription = "Đổi nhóm từ",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(20.dp)
                             )
                         }
                     }
                 }
 
-                itemsIndexed(dailyBatch, key = { _, w -> "batch_${w.id}" }) { index, item ->
+                item {
                     Surface(
-                        shape = RoundedCornerShape(18.dp),
+                        shape = RoundedCornerShape(20.dp),
                         color = MaterialTheme.colorScheme.surface,
                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(18.dp))
-                            .clickable { onWordClick(item) }
+                        modifier = Modifier.fillMaxWidth()
                     ) {
-                        Row(
-                            modifier = Modifier.padding(start = 16.dp, end = 6.dp, top = 12.dp, bottom = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Surface(
-                                shape = CircleShape,
-                                color = MaterialTheme.colorScheme.primaryContainer,
-                                modifier = Modifier.size(30.dp)
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Text(
-                                        text = "${index + 1}",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = MaterialTheme.colorScheme.onPrimaryContainer
+                        Column {
+                            dailyBatch.forEachIndexed { idx, w ->
+                                if (idx > 0) {
+                                    HorizontalDivider(
+                                        color = MaterialTheme.colorScheme.outlineVariant,
+                                        modifier = Modifier.padding(horizontal = 16.dp)
                                     )
                                 }
-                            }
-                            Spacer(Modifier.width(12.dp))
-                            Column(modifier = Modifier.weight(1f)) {
                                 Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable { onWordClick(w) }
+                                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                                    verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Text(
-                                        text = item.word,
-                                        style = MaterialTheme.typography.titleMedium.copy(fontFamily = LoraFontFamily),
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    if (item.partOfSpeech.isNotBlank()) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        val pos = if (w.partOfSpeech.isNotBlank()) " (${w.partOfSpeech})" else ""
                                         Text(
-                                            text = item.partOfSpeech,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.secondary
+                                            text = "${w.word}$pos",
+                                            style = MaterialTheme.typography.titleMedium.copy(
+                                                fontFamily = LoraFontFamily,
+                                                fontWeight = FontWeight.Medium
+                                            ),
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = w.meaningVi,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                    IconButton(onClick = { onSpeak(w.word) }) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.VolumeUp,
+                                            contentDescription = "Nghe phát âm",
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(20.dp)
                                         )
                                     }
                                 }
-                                Text(
-                                    text = item.meaningVi,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                            IconButton(onClick = { onSpeak(item.word) }) {
-                                Icon(
-                                    imageVector = Icons.Rounded.VolumeUp,
-                                    contentDescription = "Nghe từ ${item.word}",
-                                    tint = MaterialTheme.colorScheme.primary
-                                )
                             }
                         }
                     }
                 }
 
-                // Home screen widget quick card
-                item {
-                    Surface(
-                        shape = RoundedCornerShape(22.dp),
-                        color = MaterialTheme.colorScheme.surfaceVariant,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(16.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            Surface(
-                                shape = RoundedCornerShape(14.dp),
-                                color = MaterialTheme.colorScheme.surface,
-                                modifier = Modifier.size(44.dp)
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Widgets,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary
-                                    )
-                                }
-                            }
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = "Widget màn hình chính",
-                                    style = MaterialTheme.typography.titleSmall,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                                Text(
-                                    text = "Tự đồng bộ từ theo chủ đề bạn đã chọn.",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                            IconButton(
-                                onClick = onRefreshWidget,
-                                modifier = Modifier.testTag("home_refresh_widget_button")
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Refresh,
-                                    contentDescription = "Đổi từ trên widget",
-                                    tint = MaterialTheme.colorScheme.primary
-                                )
-                            }
-                        }
-                    }
-                }
+                item { Spacer(Modifier.height(72.dp)) }
             }
-
-            item { Spacer(Modifier.height(12.dp)) }
         }
     }
 }
-
-@Composable
-private fun MetricTile(
-    label: String,
-    value: String,
-    accent: androidx.compose.ui.graphics.Color,
-    modifier: Modifier = Modifier
-) {
-    Surface(
-        shape = RoundedCornerShape(18.dp),
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-        modifier = modifier
-    ) {
-        Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
-            Text(
-                text = value,
-                style = MaterialTheme.typography.headlineMedium.copy(fontFamily = LoraFontFamily),
-                color = accent
-            )
-            Text(
-                text = label,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-    }
-}
-
-@Composable
-private fun ScheduleChip(
-    icon: ImageVector,
-    label: String,
-    time: String,
-    enabled: Boolean,
-    modifier: Modifier = Modifier
-) {
-    val bg = if (enabled) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
-    else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)
-    val content = if (enabled) MaterialTheme.colorScheme.onPrimaryContainer
-    else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f)
-
-    Surface(
-        shape = RoundedCornerShape(16.dp),
-        color = bg,
-        modifier = modifier
-    ) {
-        Column(
-            modifier = Modifier.padding(vertical = 10.dp, horizontal = 8.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(2.dp)
-        ) {
-            Icon(icon, contentDescription = null, tint = content, modifier = Modifier.size(16.dp))
-            Text(label, style = MaterialTheme.typography.labelSmall, color = content)
-            Text(
-                text = time,
-                style = MaterialTheme.typography.labelMedium.copy(fontFamily = JetBrainsMonoFontFamily),
-                color = content
-            )
-        }
-    }
-}
-
-fun formatClock(hour: Int, minute: Int): String =
-    String.format(Locale.US, "%02d:%02d", hour.coerceIn(0, 23), minute.coerceIn(0, 59))

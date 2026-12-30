@@ -6,7 +6,8 @@ import android.content.Intent
 
 class ReminderReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        val slot = ReminderSlot.fromName(intent.getStringExtra(ReminderScheduler.EXTRA_SLOT))
-        ReminderScheduler.showVocabularyNotification(context, slot)
+        val label = intent.getStringExtra(ReminderScheduler.EXTRA_SLOT_LABEL) ?: "Ôn tập"
+        val notifId = intent.getIntExtra(ReminderScheduler.EXTRA_NOTIF_ID, ReminderScheduler.TEST_NOTIF_ID)
+        ReminderScheduler.showVocabularyNotification(context, label, notifId)
     }
 }
