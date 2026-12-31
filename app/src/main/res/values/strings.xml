@@ -16,6 +16,7 @@
     <string name="tab_today">Hôm nay</string>
     <string name="tab_review">Ôn tập</string>
     <string name="tab_library">Từ vựng</string>
+    <string name="tab_practice">Luyện tập</string>
     <string name="tab_settings">Cài đặt</string>
     <string name="action_add_word">Thêm từ mới</string>
     <string name="action_back">Quay lại</string>

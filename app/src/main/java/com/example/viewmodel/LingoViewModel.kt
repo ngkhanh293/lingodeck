@@ -4,12 +4,17 @@ import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.core.TtsSpeaker
+import com.example.data.AiPracticeRepository
 import com.example.data.AiWordRepository
 import com.example.data.LocalWidgetCache
+import com.example.data.PracticeCache
 import com.example.data.ReminderTimeSlot
 import com.example.data.VocabStore
 import com.example.domain.SrsEngine
 import com.example.model.AiWordDraft
+import com.example.model.PracticeLesson
+import com.example.model.PracticeLevel
+import com.example.model.PracticeMode
 import com.example.model.ReviewRating
 import com.example.model.UserPreferences
 import com.example.model.VocabWord
@@ -52,11 +57,26 @@ sealed interface AiBatchState {
     data class Error(val message: String) : AiBatchState
 }
 
+sealed interface PracticeGenState {
+    data object Idle : PracticeGenState
+    data object Loading : PracticeGenState
+    data class Success(val lesson: PracticeLesson) : PracticeGenState
+    data class Error(val message: String) : PracticeGenState
+}
+
+data class PlaybackProgress(
+    val lessonId: String = "",
+    val isPlaying: Boolean = false,
+    val current: Int = 0,
+    val total: Int = 0
+)
+
 class LingoViewModel(
     private val appContext: Context,
     private val userId: String,
     private val vocabStore: VocabStore,
     private val aiWordRepository: AiWordRepository,
+    private val aiPracticeRepository: AiPracticeRepository = AiPracticeRepository(),
 ) : ViewModel() {
 
     private val ttsSpeaker = TtsSpeaker(appContext)
@@ -69,6 +89,15 @@ class LingoViewModel(
 
     private val _aiBatchState = MutableStateFlow<AiBatchState>(AiBatchState.Idle)
     val aiBatchState: StateFlow<AiBatchState> = _aiBatchState.asStateFlow()
+
+    private val _practiceGenState = MutableStateFlow<PracticeGenState>(PracticeGenState.Idle)
+    val practiceGenState: StateFlow<PracticeGenState> = _practiceGenState.asStateFlow()
+
+    private val _practiceLessons = MutableStateFlow(PracticeCache.loadLessons(appContext))
+    val practiceLessons: StateFlow<List<PracticeLesson>> = _practiceLessons.asStateFlow()
+
+    private val _playbackProgress = MutableStateFlow(PlaybackProgress())
+    val playbackProgress: StateFlow<PlaybackProgress> = _playbackProgress.asStateFlow()
 
     private val _isSaving = MutableStateFlow(false)
     val isSaving: StateFlow<Boolean> = _isSaving.asStateFlow()
@@ -136,7 +165,66 @@ class LingoViewModel(
     fun speak(text: String) {
         val prefs = (preferencesState.value as? DataUiState.Success)?.data
         val rate = (prefs?.speechRate ?: 0.95).toFloat()
+        _playbackProgress.value = PlaybackProgress()
         ttsSpeaker.speak(text, rate)
+    }
+
+    fun playPracticeAudio(lessonId: String, text: String, rate: Float) {
+        _playbackProgress.value = PlaybackProgress(lessonId = lessonId, isPlaying = true, current = 0, total = 0)
+        ttsSpeaker.speakLong(
+            text = text,
+            rate = rate,
+            onProgress = { current, total ->
+                _playbackProgress.value = PlaybackProgress(
+                    lessonId = lessonId,
+                    isPlaying = true,
+                    current = current,
+                    total = total
+                )
+            },
+            onDone = {
+                _playbackProgress.value = PlaybackProgress()
+            }
+        )
+    }
+
+    fun stopPracticeAudio() {
+        ttsSpeaker.stop()
+        _playbackProgress.value = PlaybackProgress()
+    }
+
+    fun clearPracticeGenState() {
+        _practiceGenState.value = PracticeGenState.Idle
+    }
+
+    fun generatePracticeLesson(mode: PracticeMode, topic: String, level: PracticeLevel) {
+        stopPracticeAudio()
+        viewModelScope.launch {
+            _practiceGenState.value = PracticeGenState.Loading
+            val result = when (mode) {
+                PracticeMode.READING -> aiPracticeRepository.generateReadingLesson(topic, level)
+                PracticeMode.LISTENING -> aiPracticeRepository.generateListeningLesson(topic, level)
+            }
+            result.fold(
+                onSuccess = { lesson ->
+                    _practiceLessons.value = PracticeCache.saveLesson(appContext, lesson)
+                    _practiceGenState.value = PracticeGenState.Success(lesson)
+                },
+                onFailure = { error ->
+                    _practiceGenState.value = PracticeGenState.Error(
+                        error.message ?: "Không thể tạo bài luyện tập lúc này."
+                    )
+                }
+            )
+        }
+    }
+
+    fun deletePracticeLesson(lessonId: String) {
+        if (_playbackProgress.value.lessonId == lessonId) {
+            stopPracticeAudio()
+        }
+        _practiceLessons.value = PracticeCache.deleteLesson(appContext, lessonId)
+        _toastMessage.tryEmit("Đã xóa bài đã lưu.")
     }
 
     fun reshuffleDailyBatch() {

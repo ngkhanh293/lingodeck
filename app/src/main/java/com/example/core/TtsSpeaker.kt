@@ -8,9 +8,13 @@ import android.speech.tts.TextToSpeech
 import android.util.Log
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import java.io.File
 import java.net.HttpURLConnection
@@ -18,12 +22,14 @@ import java.net.URL
 import java.net.URLEncoder
 import java.security.MessageDigest
 import java.util.Locale
+import kotlin.coroutines.resume
 
 class TtsSpeaker(private val context: Context) {
     private val appContext = context.applicationContext
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var tts: TextToSpeech? = null
     private var mediaPlayer: MediaPlayer? = null
+    private var longPlayJob: Job? = null
     private var ready = false
     private var pendingText: String? = null
     private var pendingRate: Float = 0.95f
@@ -87,6 +93,8 @@ class TtsSpeaker(private val context: Context) {
         val cleaned = text.trim()
         if (cleaned.isEmpty()) return
 
+        stopLongPlayback()
+
         // Always prefer crisp online en-US audio (cached offline) over Vivo CN ROM built-in TTS.
         scope.launch {
             val isSingleWord = cleaned.matches(Regex("^[a-zA-Z][a-zA-Z\\-']{0,40}$"))
@@ -99,6 +107,76 @@ class TtsSpeaker(private val context: Context) {
             if (!played) {
                 speakWithTts(cleaned, rate)
             }
+        }
+    }
+
+    /**
+     * Plays a multi-sentence reading/listening passage sequentially using free cached TTS chunks,
+     * falling back to device TTS when needed.
+     */
+    fun speakLong(
+        text: String,
+        rate: Float = 0.95f,
+        onProgress: (current: Int, total: Int) -> Unit = { _, _ -> },
+        onDone: () -> Unit = {}
+    ) {
+        val chunks = splitIntoTtsChunks(text)
+        if (chunks.isEmpty()) {
+            onDone()
+            return
+        }
+
+        stopLongPlayback()
+        longPlayJob = scope.launch {
+            try {
+                for ((index, chunk) in chunks.withIndex()) {
+                    if (!isActive) break
+                    withContext(Dispatchers.Main) {
+                        onProgress(index + 1, chunks.size)
+                    }
+                    val mp3File = ensureGoogleTranslateTtsFile(chunk, rate)
+                    if (mp3File != null && isActive) {
+                        playMp3FileAndWait(mp3File)
+                    } else if (isActive) {
+                        speakWithTts(chunk, rate)
+                        // Estimate duration so fallback device TTS chunks don't immediately overwrite each other.
+                        val estimatedMs = ((chunk.length * 68L) / rate.coerceIn(0.6f, 1.4f)).toLong().coerceIn(900L, 12_000L)
+                        kotlinx.coroutines.delay(estimatedMs)
+                    }
+                }
+            } finally {
+                withContext(Dispatchers.Main) {
+                    onDone()
+                }
+            }
+        }
+    }
+
+    fun stop() {
+        stopLongPlayback()
+        stopAudioPlayers()
+    }
+
+    private fun stopLongPlayback() {
+        longPlayJob?.cancel()
+        longPlayJob = null
+    }
+
+    @Synchronized
+    private fun stopAudioPlayers() {
+        try {
+            mediaPlayer?.stop()
+        } catch (_: Exception) {
+        }
+        try {
+            mediaPlayer?.release()
+        } catch (_: Exception) {
+        } finally {
+            mediaPlayer = null
+        }
+        try {
+            tts?.stop()
+        } catch (_: Exception) {
         }
     }
 
@@ -118,21 +196,74 @@ class TtsSpeaker(private val context: Context) {
         }
     }
 
-    private fun playCachedOrFetchGoogleTranslateTts(text: String, rate: Float): Boolean {
+    private fun ensureGoogleTranslateTtsFile(text: String, rate: Float): File? {
         return try {
-            val safeFile = File(audioCacheDir, "gt_${hashKey(text.lowercase(Locale.US))}.mp3")
+            val speed = if (rate < 0.85f) "0.8" else "1"
+            val safeFile = File(audioCacheDir, "gt_${hashKey("${speed}_${text.lowercase(Locale.US)}")}.mp3")
             if (!safeFile.exists() || safeFile.length() < 512L) {
                 val encoded = URLEncoder.encode(text, "UTF-8")
-                val speed = if (rate < 0.82f) "0.8" else "1"
                 val url = "https://translate.google.com/translate_tts?ie=UTF-8&tl=en-US&client=tw-ob&ttsspeed=$speed&q=$encoded"
                 downloadToFile(url, safeFile)
             }
-            if (!safeFile.exists() || safeFile.length() < 512L) return false
-            playMp3File(safeFile)
-            true
+            if (safeFile.exists() && safeFile.length() >= 512L) safeFile else null
         } catch (e: Exception) {
             Log.w(TAG, "Google Translate TTS failed for '$text': ${e.message}")
+            null
+        }
+    }
+
+    private fun playCachedOrFetchGoogleTranslateTts(text: String, rate: Float): Boolean {
+        val file = ensureGoogleTranslateTtsFile(text, rate) ?: return false
+        return try {
+            playMp3File(file)
+            true
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed to play cached TTS file", e)
             false
+        }
+    }
+
+    private suspend fun playMp3FileAndWait(file: File): Boolean = suspendCancellableCoroutine { cont ->
+        try {
+            synchronized(this) {
+                try {
+                    mediaPlayer?.release()
+                } catch (_: Exception) {
+                }
+                val mp = MediaPlayer().apply {
+                    setAudioAttributes(
+                        AudioAttributes.Builder()
+                            .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                            .setUsage(AudioAttributes.USAGE_MEDIA)
+                            .build()
+                    )
+                    setDataSource(file.absolutePath)
+                    setOnCompletionListener { player ->
+                        player.release()
+                        synchronized(this@TtsSpeaker) {
+                            if (mediaPlayer === player) mediaPlayer = null
+                        }
+                        if (cont.isActive) cont.resume(true)
+                    }
+                    setOnErrorListener { player, _, _ ->
+                        player.release()
+                        synchronized(this@TtsSpeaker) {
+                            if (mediaPlayer === player) mediaPlayer = null
+                        }
+                        if (cont.isActive) cont.resume(false)
+                        true
+                    }
+                    prepare()
+                    start()
+                }
+                mediaPlayer = mp
+            }
+            cont.invokeOnCancellation {
+                stopAudioPlayers()
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "playMp3FileAndWait failed", e)
+            if (cont.isActive) cont.resume(false)
         }
     }
 
@@ -234,6 +365,7 @@ class TtsSpeaker(private val context: Context) {
     }
 
     fun release() {
+        stopLongPlayback()
         scope.cancel()
         try {
             mediaPlayer?.release()
@@ -255,6 +387,41 @@ class TtsSpeaker(private val context: Context) {
     companion object {
         private const val TAG = "TtsSpeaker"
         const val GOOGLE_TTS_PACKAGE = "com.google.android.tts"
+
+        internal fun splitIntoTtsChunks(text: String, maxChunkLength: Int = 160): List<String> {
+            val normalized = text
+                .replace(Regex("\\s+"), " ")
+                .trim()
+            if (normalized.isEmpty()) return emptyList()
+
+            val rawSentences = normalized.split(Regex("(?<=[.!?])\\s+"))
+                .map { it.trim() }
+                .filter { it.isNotEmpty() }
+
+            val chunks = mutableListOf<String>()
+            for (sentence in rawSentences) {
+                if (sentence.length <= maxChunkLength) {
+                    chunks.add(sentence)
+                } else {
+                    // Split overly long sentences at commas/semicolons or word boundaries
+                    val words = sentence.split(" ")
+                    val current = StringBuilder()
+                    for (word in words) {
+                        if (current.isEmpty()) {
+                            current.append(word)
+                        } else if (current.length + 1 + word.length <= maxChunkLength) {
+                            current.append(' ').append(word)
+                        } else {
+                            chunks.add(current.toString())
+                            current.clear()
+                            current.append(word)
+                        }
+                    }
+                    if (current.isNotEmpty()) chunks.add(current.toString())
+                }
+            }
+            return chunks
+        }
 
         fun hasGoogleTts(context: Context): Boolean {
             return try {

@@ -12,11 +12,13 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Book
+import androidx.compose.material.icons.outlined.Headphones
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Style
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Book
+import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Style
@@ -75,6 +77,7 @@ enum class MainTab(
 ) {
     HOME(R.string.tab_today, Icons.Rounded.Home, Icons.Outlined.Home, "nav_home"),
     REVIEW(R.string.tab_review, Icons.Rounded.Style, Icons.Outlined.Style, "nav_review"),
+    PRACTICE(R.string.tab_practice, Icons.Rounded.Headphones, Icons.Outlined.Headphones, "nav_practice"),
     LIBRARY(R.string.tab_library, Icons.Rounded.Book, Icons.Outlined.Book, "nav_library"),
     SETTINGS(R.string.tab_settings, Icons.Rounded.Settings, Icons.Outlined.Settings, "nav_settings")
 }
@@ -140,6 +143,9 @@ private fun AuthenticatedShell(
     val preferencesState by vm.preferencesState.collectAsStateWithLifecycle()
     val aiEnrichState by vm.aiEnrichState.collectAsStateWithLifecycle()
     val aiBatchState by vm.aiBatchState.collectAsStateWithLifecycle()
+    val practiceGenState by vm.practiceGenState.collectAsStateWithLifecycle()
+    val practiceLessons by vm.practiceLessons.collectAsStateWithLifecycle()
+    val playbackProgress by vm.playbackProgress.collectAsStateWithLifecycle()
     val isSaving by vm.isSaving.collectAsStateWithLifecycle()
     val shuffleSeed by vm.shuffleSeed.collectAsStateWithLifecycle()
     val reminderSlots by vm.reminderSlots.collectAsStateWithLifecycle()
@@ -154,6 +160,11 @@ private fun AuthenticatedShell(
     var currentTab by remember { mutableStateOf(if (openReviewOnStart) MainTab.REVIEW else MainTab.HOME) }
     LaunchedEffect(openReviewOnStart) {
         if (openReviewOnStart) currentTab = MainTab.REVIEW
+    }
+    LaunchedEffect(currentTab) {
+        if (currentTab != MainTab.PRACTICE) {
+            vm.stopPracticeAudio()
+        }
     }
 
     var showAddSheet by remember { mutableStateOf(false) }
@@ -307,6 +318,24 @@ private fun AuthenticatedShell(
                                         showAddSheet = true
                                     },
                                     onSeedStarterDeck = { vm.seedStarterDeck() }
+                                )
+
+                                MainTab.PRACTICE -> PracticeScreen(
+                                    availableTopics = availableTopics,
+                                    cachedLessons = practiceLessons,
+                                    genState = practiceGenState,
+                                    playback = playbackProgress,
+                                    onGenerate = { mode, topic, level ->
+                                        vm.generatePracticeLesson(mode, topic, level)
+                                    },
+                                    onOpenLesson = { vm.clearPracticeGenState() },
+                                    onDeleteLesson = { vm.deletePracticeLesson(it) },
+                                    onSpeakShort = { vm.speak(it) },
+                                    onPlayLong = { lessonId, text, rate ->
+                                        vm.playPracticeAudio(lessonId, text, rate)
+                                    },
+                                    onStopAudio = { vm.stopPracticeAudio() },
+                                    onClearActiveLesson = { vm.clearPracticeGenState() }
                                 )
 
                                 MainTab.LIBRARY -> LibraryScreen(

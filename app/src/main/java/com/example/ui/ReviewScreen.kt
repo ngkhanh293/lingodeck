@@ -310,7 +310,6 @@ fun ReviewScreen(
                             cameraDistance = 12f * density
                         }
                         .clip(RoundedCornerShape(30.dp))
-                        .clickable { isFlipped = !isFlipped }
                         .testTag("flashcard_surface")
                 ) {
                     if (rotation <= 90f) {
@@ -398,7 +397,7 @@ fun ReviewScreen(
                             }
 
                             Text(
-                                text = "Chạm vào thẻ để xem đáp án",
+                                text = "Bấm \"Hiện đáp án\" bên dưới để lật thẻ",
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
