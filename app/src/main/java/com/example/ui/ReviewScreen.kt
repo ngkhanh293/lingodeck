@@ -405,14 +405,14 @@ fun ReviewScreen(
                             )
                         }
                     } else {
-                        // Back Face (un-mirrored)
+                        // Back Face (un-mirrored, compact so it fits in one frame without scrolling)
                         Column(
                             modifier = Modifier
                                 .fillMaxSize()
                                 .graphicsLayer { rotationY = 180f }
                                 .verticalScroll(rememberScrollState())
-                                .padding(24.dp),
-                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                                .padding(horizontal = 18.dp, vertical = 14.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -422,24 +422,32 @@ fun ReviewScreen(
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
                                         text = card.word,
-                                        style = MaterialTheme.typography.headlineLarge.copy(fontFamily = LoraFontFamily),
-                                        color = MaterialTheme.colorScheme.onSurface
+                                        style = MaterialTheme.typography.headlineMedium.copy(fontFamily = LoraFontFamily),
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
                                     )
                                     if (card.phonetic.isNotBlank() || card.partOfSpeech.isNotBlank()) {
                                         Text(
                                             text = listOf(card.phonetic, card.partOfSpeech)
                                                 .filter { it.isNotBlank() }
                                                 .joinToString(" · "),
-                                            style = MaterialTheme.typography.bodySmall.copy(fontFamily = JetBrainsMonoFontFamily),
-                                            color = MaterialTheme.colorScheme.secondary
+                                            style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMonoFontFamily),
+                                            color = MaterialTheme.colorScheme.secondary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
                                         )
                                     }
                                 }
-                                IconButton(onClick = { onSpeak(card.word) }) {
+                                IconButton(
+                                    onClick = { onSpeak(card.word) },
+                                    modifier = Modifier.size(36.dp)
+                                ) {
                                     Icon(
                                         imageVector = Icons.Rounded.VolumeUp,
                                         contentDescription = "Nghe phát âm",
-                                        tint = MaterialTheme.colorScheme.primary
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(20.dp)
                                     )
                                 }
                             }
@@ -448,25 +456,29 @@ fun ReviewScreen(
 
                             Text(
                                 text = card.meaningVi,
-                                style = MaterialTheme.typography.headlineMedium,
-                                color = MaterialTheme.colorScheme.primary
+                                style = MaterialTheme.typography.titleLarge,
+                                color = MaterialTheme.colorScheme.primary,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
                             )
 
                             if (card.simpleDefinitionEn.isNotBlank()) {
                                 Text(
                                     text = card.simpleDefinitionEn,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
 
                             if (card.exampleEn.isNotBlank()) {
                                 Surface(
-                                    shape = RoundedCornerShape(16.dp),
+                                    shape = RoundedCornerShape(14.dp),
                                     color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
-                                    Column(modifier = Modifier.padding(14.dp)) {
+                                    Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
                                         Row(
                                             modifier = Modifier.fillMaxWidth(),
                                             verticalAlignment = Alignment.Top,
@@ -474,24 +486,31 @@ fun ReviewScreen(
                                         ) {
                                             Text(
                                                 text = "\"${card.exampleEn}\"",
-                                                style = MaterialTheme.typography.bodyMedium.copy(fontStyle = FontStyle.Italic),
+                                                style = MaterialTheme.typography.bodySmall.copy(fontStyle = FontStyle.Italic),
                                                 color = MaterialTheme.colorScheme.onSurface,
+                                                maxLines = 2,
+                                                overflow = TextOverflow.Ellipsis,
                                                 modifier = Modifier.weight(1f)
                                             )
-                                            IconButton(onClick = { onSpeak(card.exampleEn) }) {
+                                            IconButton(
+                                                onClick = { onSpeak(card.exampleEn) },
+                                                modifier = Modifier.size(30.dp)
+                                            ) {
                                                 Icon(
                                                     imageVector = Icons.Rounded.VolumeUp,
                                                     contentDescription = "Nghe câu ví dụ",
                                                     tint = MaterialTheme.colorScheme.primary,
-                                                    modifier = Modifier.size(20.dp)
+                                                    modifier = Modifier.size(18.dp)
                                                 )
                                             }
                                         }
                                         if (card.exampleVi.isNotBlank()) {
                                             Text(
                                                 text = card.exampleVi,
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                maxLines = 2,
+                                                overflow = TextOverflow.Ellipsis
                                             )
                                         }
                                     }
@@ -501,9 +520,9 @@ fun ReviewScreen(
                             if (card.synonyms.isNotEmpty()) {
                                 FlowRow(
                                     horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
-                                    card.synonyms.forEach { syn ->
+                                    card.synonyms.take(4).forEach { syn ->
                                         Surface(
                                             shape = RoundedCornerShape(100.dp),
                                             color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f)
@@ -512,7 +531,7 @@ fun ReviewScreen(
                                                 text = syn,
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                                             )
                                         }
                                     }
@@ -521,25 +540,27 @@ fun ReviewScreen(
 
                             if (card.memoryTipVi.isNotBlank()) {
                                 Surface(
-                                    shape = RoundedCornerShape(16.dp),
+                                    shape = RoundedCornerShape(14.dp),
                                     color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.7f),
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
                                     Row(
-                                        modifier = Modifier.padding(12.dp),
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
                                         verticalAlignment = Alignment.Top
                                     ) {
                                         Icon(
                                             imageVector = Icons.Rounded.Lightbulb,
                                             contentDescription = null,
                                             tint = MaterialTheme.colorScheme.tertiary,
-                                            modifier = Modifier.size(18.dp)
+                                            modifier = Modifier.size(16.dp)
                                         )
                                         Text(
                                             text = card.memoryTipVi,
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onTertiaryContainer
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onTertiaryContainer,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis
                                         )
                                     }
                                 }
