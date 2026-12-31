@@ -7,9 +7,12 @@ import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.graphics.Color
+import android.view.View
 import android.widget.RemoteViews
 import com.example.MainActivity
 import com.example.R
+import com.example.data.AppBgTheme
 import com.example.data.LocalWidgetCache
 
 class VocabWidgetProvider : AppWidgetProvider() {
@@ -110,6 +113,7 @@ class VocabWidgetProvider : AppWidgetProvider() {
             appWidgetId: Int
         ) {
             val (item, position, total) = LocalWidgetCache.getWidgetWord(context)
+            val bgTheme = LocalWidgetCache.getAppBgTheme(context)
 
             val views = RemoteViews(context.packageName, R.layout.widget_vocab)
             views.setTextViewText(R.id.widget_topic, item.topic)
@@ -120,6 +124,45 @@ class VocabWidgetProvider : AppWidgetProvider() {
                 R.id.widget_example,
                 item.exampleEn.ifBlank { "Chạm giữa để mở LingoDeck." }
             )
+
+            // Apply optional anime / custom background image
+            val hasCustomBitmap = if (bgTheme == AppBgTheme.CUSTOM) {
+                LocalWidgetCache.loadCustomBgBitmapForWidget(context)?.let { bmp ->
+                    views.setImageViewBitmap(R.id.widget_bg_image, bmp)
+                    true
+                } ?: false
+            } else false
+
+            val showBgImage = when (bgTheme) {
+                AppBgTheme.FANTASY -> {
+                    views.setImageViewResource(R.id.widget_bg_image, R.drawable.bg_anime_fantasy)
+                    true
+                }
+                AppBgTheme.CITY_VIBE -> {
+                    views.setImageViewResource(R.id.widget_bg_image, R.drawable.bg_anime_city)
+                    true
+                }
+                AppBgTheme.CUSTOM -> hasCustomBitmap
+                AppBgTheme.NONE -> false
+            }
+
+            if (showBgImage) {
+                views.setViewVisibility(R.id.widget_bg_image, View.VISIBLE)
+                views.setViewVisibility(R.id.widget_bg_scrim, View.VISIBLE)
+                views.setTextColor(R.id.widget_word, Color.WHITE)
+                views.setTextColor(R.id.widget_meaning, Color.parseColor("#F1F5F4"))
+                views.setTextColor(R.id.widget_example, Color.parseColor("#D6E0DC"))
+                views.setTextColor(R.id.widget_counter, Color.parseColor("#E0E8E5"))
+                views.setTextColor(R.id.widget_hint, Color.parseColor("#C7D4CF"))
+            } else {
+                views.setViewVisibility(R.id.widget_bg_image, View.GONE)
+                views.setViewVisibility(R.id.widget_bg_scrim, View.GONE)
+                views.setTextColor(R.id.widget_word, Color.parseColor("#1E2421"))
+                views.setTextColor(R.id.widget_meaning, Color.parseColor("#1E2421"))
+                views.setTextColor(R.id.widget_example, Color.parseColor("#5D6661"))
+                views.setTextColor(R.id.widget_counter, Color.parseColor("#7D8681"))
+                views.setTextColor(R.id.widget_hint, Color.parseColor("#9AA39E"))
+            }
 
             // Center area opens app
             val openAppIntent = Intent(context, MainActivity::class.java).apply {

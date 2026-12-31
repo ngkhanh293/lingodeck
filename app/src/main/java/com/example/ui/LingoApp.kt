@@ -1,6 +1,8 @@
 package com.example.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
@@ -45,7 +47,9 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -55,10 +59,14 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import coil.compose.AsyncImage
+import coil.request.ImageRequest
 import com.example.R
 import com.example.core.AppUpdateChecker
 import com.example.core.signOut
 import com.example.data.AiWordRepository
+import com.example.data.AppBgTheme
+import com.example.data.LocalWidgetCache
 import com.example.data.VocabRepository
 import com.example.model.DEFAULT_TOPICS
 import com.example.model.UserPreferences
@@ -152,6 +160,11 @@ private fun AuthenticatedShell(
     val isSaving by vm.isSaving.collectAsStateWithLifecycle()
     val shuffleSeed by vm.shuffleSeed.collectAsStateWithLifecycle()
     val reminderSlots by vm.reminderSlots.collectAsStateWithLifecycle()
+    val meaningOrder by vm.meaningOrder.collectAsStateWithLifecycle()
+    val reviewSessionLimit by vm.reviewSessionLimit.collectAsStateWithLifecycle()
+    val widgetTopics by vm.widgetTopics.collectAsStateWithLifecycle()
+    val appBgTheme by vm.appBgTheme.collectAsStateWithLifecycle()
+    val customBgVersion by vm.customBgVersion.collectAsStateWithLifecycle()
 
     val snackbarHostState = remember { SnackbarHostState() }
     LaunchedEffect(Unit) {
@@ -189,10 +202,46 @@ private fun AuthenticatedShell(
             .distinct()
     }
 
+    val bgModel: Any? = remember(appBgTheme, customBgVersion) {
+        when (appBgTheme) {
+            AppBgTheme.NONE -> null
+            AppBgTheme.FANTASY -> R.drawable.bg_anime_fantasy
+            AppBgTheme.CITY_VIBE -> R.drawable.bg_anime_city
+            AppBgTheme.CUSTOM -> LocalWidgetCache.getCustomBgFile(appContext)?.let { file ->
+                ImageRequest.Builder(appContext)
+                    .data(file)
+                    .memoryCacheKey("custom_bg_$customBgVersion")
+                    .diskCacheKey("custom_bg_$customBgVersion")
+                    .build()
+            }
+        }
+    }
+    val hasCustomBackground = bgModel != null
+    val isDark = isSystemInDarkTheme()
+
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val useRail = maxWidth >= 600.dp
 
+        if (bgModel != null) {
+            AsyncImage(
+                model = bgModel,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
+            // Soft scrim so cards and text stay crisp and readable over anime art
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        if (isDark) Color(0xFF0E1418).copy(alpha = 0.56f)
+                        else Color(0xFFF7F4EE).copy(alpha = 0.42f)
+                    )
+            )
+        }
+
         Scaffold(
+            containerColor = if (hasCustomBackground) Color.Transparent else MaterialTheme.colorScheme.background,
             contentWindowInsets = WindowInsets.safeDrawing,
             snackbarHost = { SnackbarHost(snackbarHostState) },
             floatingActionButton = {
@@ -216,7 +265,11 @@ private fun AuthenticatedShell(
                 if (!useRail) {
                     NavigationBar(
                         windowInsets = WindowInsets.navigationBars,
-                        containerColor = MaterialTheme.colorScheme.surface
+                        containerColor = if (hasCustomBackground) {
+                            MaterialTheme.colorScheme.surface.copy(alpha = 0.88f)
+                        } else {
+                            MaterialTheme.colorScheme.surface
+                        }
                     ) {
                         MainTab.entries.forEach { tab ->
                             val selected = currentTab == tab
@@ -313,6 +366,8 @@ private fun AuthenticatedShell(
 
                                 MainTab.REVIEW -> ReviewScreen(
                                     words = words,
+                                    meaningOrder = meaningOrder,
+                                    sessionLimit = reviewSessionLimit,
                                     onReview = { word, rating -> vm.submitReview(word, rating) },
                                     onSpeak = { vm.speak(it) },
                                     onOpenAddWord = {
@@ -363,6 +418,16 @@ private fun AuthenticatedShell(
                                     onUpdateReminderSlots = { vm.updateReminderSlots(it) },
                                     availableTopics = availableTopics,
                                     onAddCustomTopic = { vm.addCustomTopic(it) },
+                                    meaningOrder = meaningOrder,
+                                    onUpdateMeaningOrder = { vm.updateMeaningOrder(it) },
+                                    reviewSessionLimit = reviewSessionLimit,
+                                    onUpdateReviewSessionLimit = { vm.updateReviewSessionLimit(it) },
+                                    widgetTopics = widgetTopics,
+                                    onUpdateWidgetTopics = { vm.updateWidgetTopics(it) },
+                                    appBgTheme = appBgTheme,
+                                    customBgVersion = customBgVersion,
+                                    onUpdateAppBgTheme = { vm.updateAppBgTheme(it) },
+                                    onPickCustomBgUri = { vm.setCustomBackground(it) },
                                     onUpdatePreferences = { vm.updatePreferences(it) },
                                     onSendTestNotification = { vm.sendTestNotification() },
                                     onRefreshWidget = { vm.refreshWidgetNow() },

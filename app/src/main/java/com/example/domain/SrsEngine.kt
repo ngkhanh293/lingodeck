@@ -39,7 +39,7 @@ object SrsEngine {
                 reps = 0
                 lapses = (lapses + 1).coerceAtMost(100_000)
                 ease = (ease - 0.2).coerceIn(MIN_EASE, MAX_EASE)
-                0 to (10 * MINUTE_MS)
+                0 to (1 * MINUTE_MS)
             }
 
             ReviewRating.HARD -> {
@@ -56,7 +56,7 @@ object SrsEngine {
             ReviewRating.GOOD -> {
                 val nextDays = when (reps) {
                     0 -> 1
-                    1 -> 6
+                    1 -> 4
                     else -> max(currentInterval + 1, (currentInterval * ease).roundToInt())
                 }.coerceIn(1, MAX_INTERVAL_DAYS)
                 reps = (reps + 1).coerceAtMost(100_000)
@@ -66,8 +66,8 @@ object SrsEngine {
             ReviewRating.EASY -> {
                 ease = (ease + 0.15).coerceIn(MIN_EASE, MAX_EASE)
                 val nextDays = when (reps) {
-                    0 -> 4
-                    1 -> 10
+                    0 -> 3
+                    1 -> 7
                     else -> max(currentInterval + 2, (currentInterval * ease * 1.3).roundToInt())
                 }.coerceIn(1, MAX_INTERVAL_DAYS)
                 reps = (reps + 1).coerceAtMost(100_000)
@@ -88,7 +88,7 @@ object SrsEngine {
     fun previewIntervalLabel(word: VocabWord, rating: ReviewRating): String {
         val result = calculateNext(word, rating, nowMillis = 0L)
         return when {
-            rating == ReviewRating.AGAIN -> "10 phút"
+            rating == ReviewRating.AGAIN -> "1 phút"
             result.intervalDays <= 1 -> "1 ngày"
             result.intervalDays < 30 -> "${result.intervalDays} ngày"
             result.intervalDays < 365 -> {

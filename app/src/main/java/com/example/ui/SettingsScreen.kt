@@ -4,10 +4,13 @@ import android.Manifest
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -31,6 +34,7 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.LibraryAdd
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Refresh
@@ -63,13 +67,21 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import coil.compose.AsyncImage
+import coil.request.ImageRequest
+import com.example.R
 import com.example.core.TtsSpeaker
+import com.example.data.AppBgTheme
 import com.example.data.LocalWidgetCache
+import com.example.data.MeaningOrder
 import com.example.data.ReminderTimeSlot
 import com.example.model.DEFAULT_TOPICS
 import com.example.model.UserPreferences
@@ -87,6 +99,16 @@ fun SettingsScreen(
     onUpdateReminderSlots: (List<ReminderTimeSlot>) -> Unit = {},
     availableTopics: List<String> = DEFAULT_TOPICS,
     onAddCustomTopic: (String) -> Unit = {},
+    meaningOrder: MeaningOrder = MeaningOrder.EN_PRIMARY,
+    onUpdateMeaningOrder: (MeaningOrder) -> Unit = {},
+    reviewSessionLimit: Int = 20,
+    onUpdateReviewSessionLimit: (Int) -> Unit = {},
+    widgetTopics: List<String> = emptyList(),
+    onUpdateWidgetTopics: (List<String>) -> Unit = {},
+    appBgTheme: AppBgTheme = AppBgTheme.NONE,
+    customBgVersion: Long = 0L,
+    onUpdateAppBgTheme: (AppBgTheme) -> Unit = {},
+    onPickCustomBgUri: (Uri) -> Unit = {},
     onUpdatePreferences: ((UserPreferences) -> UserPreferences) -> Unit,
     onSendTestNotification: () -> Unit,
     onRefreshWidget: () -> Unit,
@@ -101,6 +123,14 @@ fun SettingsScreen(
     val context = LocalContext.current
     var editingSlotIndex by remember { mutableStateOf<Int?>(null) }
     val hasGoogleTts = remember(context) { TtsSpeaker.hasGoogleTts(context) }
+
+    val imagePickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent()
+    ) { uri ->
+        if (uri != null) {
+            onPickCustomBgUri(uri)
+        }
+    }
 
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
@@ -140,7 +170,7 @@ fun SettingsScreen(
         onShowMessage("Nhấn giữ màn hình chính → chọn Widget → kéo LingoDeck ra ngoài.")
     }
 
-    val widgetPreview = remember(preferences.selectedTopics) {
+    val widgetPreview = remember(preferences.selectedTopics, widgetTopics) {
         LocalWidgetCache.getWidgetWord(context).first
     }
 
@@ -167,7 +197,141 @@ fun SettingsScreen(
                 }
             }
 
-            // 1. Topics preference
+            // 1. Flashcard & session settings
+            item {
+                SettingsCard(title = "Giao diện Flashcards & phiên học") {
+                    Text(
+                        text = "Thứ tự hiển thị nghĩa ở mặt sau:",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        MeaningOrder.entries.forEach { order ->
+                            val selected = meaningOrder == order
+                            FilterChip(
+                                selected = selected,
+                                onClick = { onUpdateMeaningOrder(order) },
+                                label = { Text(order.labelVi) },
+                                leadingIcon = if (selected) {
+                                    { Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(16.dp)) }
+                                } else null,
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                    selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                                )
+                            )
+                        }
+                    }
+
+                    Spacer(Modifier.height(12.dp))
+                    Text(
+                        text = "Số từ tối đa mỗi phiên ôn (kiểu Anki):",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        listOf(
+                            10 to "10 từ",
+                            20 to "20 từ",
+                            30 to "30 từ",
+                            50 to "50 từ",
+                            0 to "Không giới hạn"
+                        ).forEach { (limit, label) ->
+                            val selected = reviewSessionLimit == limit
+                            FilterChip(
+                                selected = selected,
+                                onClick = { onUpdateReviewSessionLimit(limit) },
+                                label = { Text(label) },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                    selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                                )
+                            )
+                        }
+                    }
+                }
+            }
+
+            // 2. Anime & custom background theme
+            item {
+                SettingsCard(title = "Hình nền App & Widget") {
+                    Text(
+                        text = "Chọn nền anime có sẵn hoặc tải ảnh bất kỳ từ máy làm nền chung cho cả app và widget.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(Modifier.height(10.dp))
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        BgPreviewTile(
+                            label = "Mặc định",
+                            model = null,
+                            selected = appBgTheme == AppBgTheme.NONE,
+                            onClick = { onUpdateAppBgTheme(AppBgTheme.NONE) },
+                            modifier = Modifier.weight(1f)
+                        )
+                        BgPreviewTile(
+                            label = "Fantasy",
+                            model = R.drawable.bg_anime_fantasy,
+                            selected = appBgTheme == AppBgTheme.FANTASY,
+                            onClick = { onUpdateAppBgTheme(AppBgTheme.FANTASY) },
+                            modifier = Modifier.weight(1f)
+                        )
+                        BgPreviewTile(
+                            label = "City Vibe",
+                            model = R.drawable.bg_anime_city,
+                            selected = appBgTheme == AppBgTheme.CITY_VIBE,
+                            onClick = { onUpdateAppBgTheme(AppBgTheme.CITY_VIBE) },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+
+                    Spacer(Modifier.height(10.dp))
+
+                    val customFile = remember(customBgVersion) { LocalWidgetCache.getCustomBgFile(context) }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        OutlinedButton(
+                            onClick = { imagePickerLauncher.launch("image/*") },
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(46.dp)
+                        ) {
+                            Icon(Icons.Rounded.Image, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(if (customFile != null) "Đổi ảnh tự chọn" else "Chọn ảnh anime từ máy")
+                        }
+                        if (customFile != null) {
+                            FilterChip(
+                                selected = appBgTheme == AppBgTheme.CUSTOM,
+                                onClick = { onUpdateAppBgTheme(AppBgTheme.CUSTOM) },
+                                label = { Text("Dùng ảnh") },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                    selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                                )
+                            )
+                        }
+                    }
+                }
+            }
+
+            // 3. Topics preference
             item {
                 SettingsCard(title = "Chủ đề từ vựng ưu tiên") {
                     Text(
@@ -481,6 +645,45 @@ fun SettingsScreen(
 
                     Spacer(Modifier.height(10.dp))
 
+                    Text(
+                        text = "Chủ đề hiển thị trên widget:",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        val allSelected = widgetTopics.isEmpty()
+                        FilterChip(
+                            selected = allSelected,
+                            onClick = { onUpdateWidgetTopics(emptyList()) },
+                            label = { Text("Tất cả") },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                            )
+                        )
+                        availableTopics.forEach { topic ->
+                            val selected = topic in widgetTopics
+                            FilterChip(
+                                selected = selected,
+                                onClick = {
+                                    val next = if (selected) widgetTopics - topic else (widgetTopics + topic).distinct()
+                                    onUpdateWidgetTopics(next)
+                                },
+                                label = { Text(topic) },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                    selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                                )
+                            )
+                        }
+                    }
+
+                    Spacer(Modifier.height(10.dp))
+
                     var widgetRotateMinutes by remember {
                         mutableStateOf(LocalWidgetCache.getWidgetRotateMinutes(context))
                     }
@@ -701,6 +904,75 @@ fun SettingsScreen(
                 }
             }
         )
+    }
+}
+
+@Composable
+private fun BgPreviewTile(
+    label: String,
+    model: Any?,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant,
+        border = BorderStroke(
+            width = if (selected) 2.dp else 1.dp,
+            color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
+        ),
+        modifier = modifier
+            .height(92.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .clickable(onClick = onClick)
+    ) {
+        Box(modifier = Modifier.fillMaxSize()) {
+            if (model != null) {
+                AsyncImage(
+                    model = ImageRequest.Builder(context)
+                        .data(model)
+                        .crossfade(true)
+                        .build(),
+                    contentDescription = label,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(Color.Black.copy(alpha = 0.28f))
+                )
+            }
+            if (selected) {
+                Surface(
+                    shape = RoundedCornerShape(100.dp),
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(6.dp)
+                        .size(20.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Rounded.Check,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onPrimary,
+                            modifier = Modifier.size(13.dp)
+                        )
+                    }
+                }
+            }
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = if (model != null) Color.White else MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = 6.dp)
+            )
+        }
     }
 }
 

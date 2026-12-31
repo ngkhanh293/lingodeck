@@ -1,6 +1,7 @@
 package com.example.viewmodel
 
 import android.content.Context
+import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.core.AppReleaseInfo
@@ -8,7 +9,9 @@ import com.example.core.AppUpdateChecker
 import com.example.core.TtsSpeaker
 import com.example.data.AiPracticeRepository
 import com.example.data.AiWordRepository
+import com.example.data.AppBgTheme
 import com.example.data.LocalWidgetCache
+import com.example.data.MeaningOrder
 import com.example.data.PracticeCache
 import com.example.data.ReminderTimeSlot
 import com.example.data.VocabStore
@@ -119,6 +122,21 @@ class LingoViewModel(
 
     private val _reminderSlots = MutableStateFlow(LocalWidgetCache.getCustomSlots(appContext))
     val reminderSlots: StateFlow<List<ReminderTimeSlot>> = _reminderSlots.asStateFlow()
+
+    private val _meaningOrder = MutableStateFlow(LocalWidgetCache.getMeaningOrder(appContext))
+    val meaningOrder: StateFlow<MeaningOrder> = _meaningOrder.asStateFlow()
+
+    private val _reviewSessionLimit = MutableStateFlow(LocalWidgetCache.getReviewSessionLimit(appContext))
+    val reviewSessionLimit: StateFlow<Int> = _reviewSessionLimit.asStateFlow()
+
+    private val _widgetTopics = MutableStateFlow(LocalWidgetCache.getWidgetTopics(appContext))
+    val widgetTopics: StateFlow<List<String>> = _widgetTopics.asStateFlow()
+
+    private val _appBgTheme = MutableStateFlow(LocalWidgetCache.getAppBgTheme(appContext))
+    val appBgTheme: StateFlow<AppBgTheme> = _appBgTheme.asStateFlow()
+
+    private val _customBgVersion = MutableStateFlow(LocalWidgetCache.getCustomBgVersion(appContext))
+    val customBgVersion: StateFlow<Long> = _customBgVersion.asStateFlow()
 
     val wordsState: StateFlow<DataUiState<List<VocabWord>>> = vocabStore.observeWords()
         .map<List<VocabWord>, DataUiState<List<VocabWord>>> { words ->
@@ -562,6 +580,48 @@ class LingoViewModel(
             _toastMessage.tryEmit("Đã gửi thông báo ôn tập mẫu.")
         } else {
             _toastMessage.tryEmit("Vui lòng cấp quyền thông báo để nhận lời nhắc.")
+        }
+    }
+
+    fun updateMeaningOrder(order: MeaningOrder) {
+        _meaningOrder.value = order
+        LocalWidgetCache.saveMeaningOrder(appContext, order)
+    }
+
+    fun updateReviewSessionLimit(limit: Int) {
+        val safe = if (limit <= 0) 0 else limit.coerceIn(5, 200)
+        _reviewSessionLimit.value = safe
+        LocalWidgetCache.saveReviewSessionLimit(appContext, safe)
+    }
+
+    fun updateWidgetTopics(topics: List<String>) {
+        val clean = topics.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+        _widgetTopics.value = clean
+        LocalWidgetCache.saveWidgetTopics(appContext, clean)
+        VocabWidgetProvider.refreshAllWidgets(appContext)
+    }
+
+    fun updateAppBgTheme(theme: AppBgTheme) {
+        if (theme == AppBgTheme.CUSTOM && LocalWidgetCache.getCustomBgFile(appContext) == null) {
+            _toastMessage.tryEmit("Hãy chọn một ảnh từ thư viện trước.")
+            return
+        }
+        _appBgTheme.value = theme
+        LocalWidgetCache.saveAppBgTheme(appContext, theme)
+        VocabWidgetProvider.refreshAllWidgets(appContext)
+    }
+
+    fun setCustomBackground(uri: Uri) {
+        viewModelScope.launch {
+            val ok = LocalWidgetCache.saveCustomBgFromUri(appContext, uri)
+            if (ok) {
+                _customBgVersion.value = LocalWidgetCache.getCustomBgVersion(appContext)
+                _appBgTheme.value = AppBgTheme.CUSTOM
+                VocabWidgetProvider.refreshAllWidgets(appContext)
+                _toastMessage.tryEmit("Đã áp dụng ảnh nền cho app & widget!")
+            } else {
+                _toastMessage.tryEmit("Không thể đọc ảnh đã chọn.")
+            }
         }
     }
 

@@ -10,9 +10,6 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -28,7 +25,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.Lightbulb
 import androidx.compose.material.icons.rounded.Replay
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VolumeUp
@@ -58,13 +54,13 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.example.R
+import com.example.data.MeaningOrder
 import com.example.domain.SrsEngine
 import com.example.model.DEFAULT_TOPICS
 import com.example.model.ReviewRating
@@ -80,10 +76,11 @@ import com.example.ui.theme.SrsGoodContainer
 import com.example.ui.theme.SrsHardColor
 import com.example.ui.theme.SrsHardContainer
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ReviewScreen(
     words: List<VocabWord>,
+    meaningOrder: MeaningOrder = MeaningOrder.EN_PRIMARY,
+    sessionLimit: Int = 20,
     onReview: (VocabWord, ReviewRating) -> Unit,
     onSpeak: (String) -> Unit,
     onOpenAddWord: () -> Unit,
@@ -93,6 +90,7 @@ fun ReviewScreen(
     var practiceAllMode by remember { mutableStateOf(false) }
     var practiceQueueIds by remember { mutableStateOf<List<String>>(emptyList()) }
     var sessionCompletedCount by remember { mutableStateOf(0) }
+    var sessionCap by remember(sessionLimit) { mutableStateOf(sessionLimit) }
     var isFlipped by remember { mutableStateOf(false) }
 
     val availableTopics = remember(words) {
@@ -109,10 +107,21 @@ fun ReviewScreen(
         filteredWords.filter { SrsEngine.isDue(it) }.sortedBy { it.nextReviewAtMillis }
     }
 
-    val activeCard: VocabWord? = remember(dueQueue, practiceAllMode, practiceQueueIds, filteredWords) {
+    val reachedSessionLimit = !practiceAllMode && sessionCap > 0 && sessionCompletedCount >= sessionCap && dueQueue.isNotEmpty()
+    val remainingInSession = if (practiceAllMode) {
+        practiceQueueIds.size
+    } else if (sessionCap > 0) {
+        (sessionCap - sessionCompletedCount).coerceAtLeast(0).coerceAtMost(dueQueue.size)
+    } else {
+        dueQueue.size
+    }
+
+    val activeCard: VocabWord? = remember(dueQueue, practiceAllMode, practiceQueueIds, filteredWords, reachedSessionLimit) {
         if (practiceAllMode) {
             val nextId = practiceQueueIds.firstOrNull()
             filteredWords.firstOrNull { it.id == nextId }
+        } else if (reachedSessionLimit) {
+            null
         } else {
             dueQueue.firstOrNull()
         }
@@ -150,6 +159,8 @@ fun ReviewScreen(
                 Text(
                     text = if (practiceAllMode) {
                         "Còn ${practiceQueueIds.size} thẻ"
+                    } else if (sessionCap > 0) {
+                        "Phiên $sessionCompletedCount/$sessionCap · còn ${dueQueue.size} hạn"
                     } else {
                         "${dueQueue.size} đến hạn · đã ôn $sessionCompletedCount"
                     },
@@ -174,6 +185,8 @@ fun ReviewScreen(
                             selectedTopic = topic
                             practiceAllMode = false
                             practiceQueueIds = emptyList()
+                            sessionCompletedCount = 0
+                            sessionCap = sessionLimit
                             isFlipped = false
                         },
                         label = { Text(topic) },
@@ -185,8 +198,7 @@ fun ReviewScreen(
                 }
             }
 
-            val totalForBar = (sessionCompletedCount + if (practiceAllMode) practiceQueueIds.size else dueQueue.size)
-                .coerceAtLeast(1)
+            val totalForBar = (sessionCompletedCount + remainingInSession).coerceAtLeast(1)
             LinearProgressIndicator(
                 progress = { (sessionCompletedCount.toFloat() / totalForBar.toFloat()).coerceIn(0f, 1f) },
                 modifier = Modifier
@@ -235,17 +247,24 @@ fun ReviewScreen(
                     }
                     Spacer(Modifier.height(22.dp))
                     Text(
-                        text = if (filteredWords.isEmpty()) "Chưa có từ vựng nào" else "Hoàn thành phiên ôn!",
+                        text = when {
+                            filteredWords.isEmpty() -> "Chưa có từ vựng nào"
+                            reachedSessionLimit -> "Xong phiên $sessionCompletedCount thẻ!"
+                            else -> "Hoàn thành phiên ôn!"
+                        },
                         style = MaterialTheme.typography.headlineMedium,
                         color = MaterialTheme.colorScheme.onBackground,
                         textAlign = TextAlign.Center
                     )
                     Spacer(Modifier.height(8.dp))
                     Text(
-                        text = if (filteredWords.isEmpty()) {
-                            "Thêm từ mới với AI hoặc nạp 9 từ mẫu để bắt đầu học theo phương pháp lặp lại ngắt quãng."
-                        } else {
-                            "Tất cả từ đến hạn trong mục này đã được ghi nhận lịch ôn tiếp theo theo thuật toán Anki (SM-2)."
+                        text = when {
+                            filteredWords.isEmpty() ->
+                                "Thêm từ mới với AI hoặc nạp 9 từ mẫu để bắt đầu học theo phương pháp lặp lại ngắt quãng."
+                            reachedSessionLimit ->
+                                "Bạn đã hoàn thành giới hạn phiên này. Còn ${dueQueue.size} thẻ đến hạn — nghỉ ngắn hoặc học tiếp khi sẵn sàng."
+                            else ->
+                                "Tất cả từ đến hạn trong mục này đã được ghi nhận lịch ôn tiếp theo theo thuật toán Anki."
                         },
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -253,7 +272,24 @@ fun ReviewScreen(
                         modifier = Modifier.padding(horizontal = 16.dp)
                     )
                     Spacer(Modifier.height(22.dp))
-                    if (filteredWords.isNotEmpty()) {
+                    if (reachedSessionLimit) {
+                        Button(
+                            onClick = {
+                                sessionCap += sessionLimit.coerceAtLeast(10)
+                                isFlipped = false
+                            },
+                            shape = RoundedCornerShape(16.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(50.dp)
+                        ) {
+                            Icon(Icons.Rounded.Replay, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                            val nextBatch = dueQueue.size.coerceAtMost(sessionLimit.coerceAtLeast(10))
+                            Text("Học tiếp $nextBatch thẻ nữa")
+                        }
+                        Spacer(Modifier.height(10.dp))
+                    } else if (filteredWords.isNotEmpty()) {
                         Button(
                             onClick = {
                                 practiceAllMode = true
@@ -346,35 +382,14 @@ fun ReviewScreen(
 
                             Column(
                                 horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                                verticalArrangement = Arrangement.spacedBy(16.dp)
                             ) {
-                                if (card.partOfSpeech.isNotBlank()) {
-                                    Surface(
-                                        shape = RoundedCornerShape(100.dp),
-                                        color = MaterialTheme.colorScheme.secondaryContainer
-                                    ) {
-                                        Text(
-                                            text = card.partOfSpeech,
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = MaterialTheme.colorScheme.onSecondaryContainer,
-                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
-                                        )
-                                    }
-                                }
                                 Text(
                                     text = card.word,
                                     style = MaterialTheme.typography.displayLarge.copy(fontFamily = LoraFontFamily),
                                     color = MaterialTheme.colorScheme.onSurface,
                                     textAlign = TextAlign.Center
                                 )
-                                if (card.phonetic.isNotBlank()) {
-                                    Text(
-                                        text = card.phonetic,
-                                        style = MaterialTheme.typography.bodyLarge.copy(fontFamily = JetBrainsMonoFontFamily),
-                                        color = MaterialTheme.colorScheme.secondary
-                                    )
-                                }
-                                Spacer(Modifier.height(4.dp))
                                 IconButton(
                                     onClick = { onSpeak(card.word) },
                                     modifier = Modifier.testTag("flashcard_speak_button")
@@ -382,14 +397,14 @@ fun ReviewScreen(
                                     Surface(
                                         shape = RoundedCornerShape(100.dp),
                                         color = MaterialTheme.colorScheme.primaryContainer,
-                                        modifier = Modifier.size(44.dp)
+                                        modifier = Modifier.size(48.dp)
                                     ) {
                                         Box(contentAlignment = Alignment.Center) {
                                             Icon(
                                                 imageVector = Icons.Rounded.VolumeUp,
                                                 contentDescription = "Nghe phát âm",
                                                 tint = MaterialTheme.colorScheme.primary,
-                                                modifier = Modifier.size(22.dp)
+                                                modifier = Modifier.size(24.dp)
                                             )
                                         }
                                     }
@@ -397,172 +412,89 @@ fun ReviewScreen(
                             }
 
                             Text(
-                                text = "Bấm \"Hiện đáp án\" bên dưới để lật thẻ",
+                                text = "Bấm \"Hiện đáp án\" bên dưới để xem nghĩa",
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                     } else {
-                        // Back Face (un-mirrored, compact so it fits in one frame without scrolling)
+                        // Minimal Back Face: Word + Large primary meaning + Small secondary meaning
+                        val hasEnDef = card.simpleDefinitionEn.isNotBlank()
+                        val primaryText = when (meaningOrder) {
+                            MeaningOrder.EN_PRIMARY -> if (hasEnDef) card.simpleDefinitionEn else card.meaningVi
+                            MeaningOrder.VI_PRIMARY -> card.meaningVi
+                        }
+                        val secondaryText = when (meaningOrder) {
+                            MeaningOrder.EN_PRIMARY -> if (hasEnDef) card.meaningVi else ""
+                            MeaningOrder.VI_PRIMARY -> if (hasEnDef) card.simpleDefinitionEn else ""
+                        }
+
                         Column(
                             modifier = Modifier
                                 .fillMaxSize()
                                 .graphicsLayer { rotationY = 180f }
-                                .verticalScroll(rememberScrollState())
-                                .padding(horizontal = 18.dp, vertical = 14.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                                .padding(24.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.SpaceBetween
                         ) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = card.word,
-                                        style = MaterialTheme.typography.headlineMedium.copy(fontFamily = LoraFontFamily),
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    if (card.phonetic.isNotBlank() || card.partOfSpeech.isNotBlank()) {
-                                        Text(
-                                            text = listOf(card.phonetic, card.partOfSpeech)
-                                                .filter { it.isNotBlank() }
-                                                .joinToString(" · "),
-                                            style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMonoFontFamily),
-                                            color = MaterialTheme.colorScheme.secondary,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    }
-                                }
+                                Text(
+                                    text = card.word,
+                                    style = MaterialTheme.typography.titleLarge.copy(fontFamily = LoraFontFamily),
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f)
+                                )
                                 IconButton(
                                     onClick = { onSpeak(card.word) },
-                                    modifier = Modifier.size(36.dp)
+                                    modifier = Modifier.size(40.dp)
                                 ) {
                                     Icon(
                                         imageVector = Icons.Rounded.VolumeUp,
                                         contentDescription = "Nghe phát âm",
                                         tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(20.dp)
+                                        modifier = Modifier.size(22.dp)
                                     )
                                 }
                             }
 
-                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(12.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 8.dp)
+                            ) {
+                                HorizontalDivider(
+                                    modifier = Modifier.width(64.dp),
+                                    color = MaterialTheme.colorScheme.outlineVariant
+                                )
+                                Text(
+                                    text = primaryText,
+                                    style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.SemiBold),
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    textAlign = TextAlign.Center
+                                )
+                                if (secondaryText.isNotBlank()) {
+                                    Text(
+                                        text = secondaryText,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        textAlign = TextAlign.Center
+                                    )
+                                }
+                            }
 
                             Text(
-                                text = card.meaningVi,
-                                style = MaterialTheme.typography.titleLarge,
-                                color = MaterialTheme.colorScheme.primary,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis
+                                text = card.topic,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
                             )
-
-                            if (card.simpleDefinitionEn.isNotBlank()) {
-                                Text(
-                                    text = card.simpleDefinitionEn,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-
-                            if (card.exampleEn.isNotBlank()) {
-                                Surface(
-                                    shape = RoundedCornerShape(14.dp),
-                                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            verticalAlignment = Alignment.Top,
-                                            horizontalArrangement = Arrangement.SpaceBetween
-                                        ) {
-                                            Text(
-                                                text = "\"${card.exampleEn}\"",
-                                                style = MaterialTheme.typography.bodySmall.copy(fontStyle = FontStyle.Italic),
-                                                color = MaterialTheme.colorScheme.onSurface,
-                                                maxLines = 2,
-                                                overflow = TextOverflow.Ellipsis,
-                                                modifier = Modifier.weight(1f)
-                                            )
-                                            IconButton(
-                                                onClick = { onSpeak(card.exampleEn) },
-                                                modifier = Modifier.size(30.dp)
-                                            ) {
-                                                Icon(
-                                                    imageVector = Icons.Rounded.VolumeUp,
-                                                    contentDescription = "Nghe câu ví dụ",
-                                                    tint = MaterialTheme.colorScheme.primary,
-                                                    modifier = Modifier.size(18.dp)
-                                                )
-                                            }
-                                        }
-                                        if (card.exampleVi.isNotBlank()) {
-                                            Text(
-                                                text = card.exampleVi,
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                maxLines = 2,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-
-                            if (card.synonyms.isNotEmpty()) {
-                                FlowRow(
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                                ) {
-                                    card.synonyms.take(4).forEach { syn ->
-                                        Surface(
-                                            shape = RoundedCornerShape(100.dp),
-                                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f)
-                                        ) {
-                                            Text(
-                                                text = syn,
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-
-                            if (card.memoryTipVi.isNotBlank()) {
-                                Surface(
-                                    shape = RoundedCornerShape(14.dp),
-                                    color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.7f),
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                        verticalAlignment = Alignment.Top
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.Lightbulb,
-                                            contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.tertiary,
-                                            modifier = Modifier.size(16.dp)
-                                        )
-                                        Text(
-                                            text = card.memoryTipVi,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.onTertiaryContainer,
-                                            maxLines = 2,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    }
-                                }
-                            }
                         }
                     }
                 }
@@ -598,7 +530,6 @@ fun ReviewScreen(
                                 containerColor = SrsAgainContainer,
                                 contentColor = SrsAgainColor,
                                 onClick = {
-                                    sessionCompletedCount++
                                     if (practiceAllMode) {
                                         // Move card to back of queue when forgotten in practice mode
                                         val rest = practiceQueueIds.drop(1)
