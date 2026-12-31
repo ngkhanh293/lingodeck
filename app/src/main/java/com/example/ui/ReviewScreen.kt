@@ -142,22 +142,20 @@ fun ReviewScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column {
-                    Text(
-                        text = "Ôn tập ngắt quãng",
-                        style = MaterialTheme.typography.headlineLarge,
-                        color = MaterialTheme.colorScheme.onBackground
-                    )
-                    Text(
-                        text = if (practiceAllMode) {
-                            "Chế độ luyện tự do · còn ${practiceQueueIds.size} thẻ"
-                        } else {
-                            "${dueQueue.size} từ đến hạn · đã ôn $sessionCompletedCount thẻ phiên này"
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
+                Text(
+                    text = "Ôn tập",
+                    style = MaterialTheme.typography.headlineMedium,
+                    color = MaterialTheme.colorScheme.onBackground
+                )
+                Text(
+                    text = if (practiceAllMode) {
+                        "Còn ${practiceQueueIds.size} thẻ"
+                    } else {
+                        "${dueQueue.size} đến hạn · đã ôn $sessionCompletedCount"
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
 
             Spacer(Modifier.height(10.dp))
