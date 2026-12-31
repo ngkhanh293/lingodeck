@@ -50,6 +50,7 @@ object LocalWidgetCache {
     private const val KEY_WIDGET_INDEX = "widget_word_index"
     private const val KEY_REMINDER_CONFIG = "cached_reminder_config"
     private const val KEY_CUSTOM_SLOTS = "custom_reminder_slots_json"
+    private const val KEY_WIDGET_ROTATE_MINUTES = "widget_rotate_minutes"
 
     fun defaultSlots(): List<ReminderTimeSlot> = listOf(
         ReminderTimeSlot(id = 1, hour = 7, minute = 30, enabled = true),
@@ -142,6 +143,29 @@ object LocalWidgetCache {
         val nextIndex = (prefs.getInt(KEY_WIDGET_INDEX, 0) + 1) % words.size
         prefs.edit().putInt(KEY_WIDGET_INDEX, nextIndex).apply()
         return Triple(words[nextIndex], nextIndex + 1, words.size)
+    }
+
+    fun previousWidgetIndex(context: Context): Triple<CachedWord, Int, Int> {
+        val words = getWords(context)
+        val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val prevIndex = (prefs.getInt(KEY_WIDGET_INDEX, 0) - 1 + words.size) % words.size
+        prefs.edit().putInt(KEY_WIDGET_INDEX, prevIndex).apply()
+        return Triple(words[prevIndex], prevIndex + 1, words.size)
+    }
+
+    fun saveWidgetRotateMinutes(context: Context, minutes: Int) {
+        val safe = if (minutes <= 0) 0 else minutes.coerceIn(5, 720)
+        context.applicationContext
+            .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putInt(KEY_WIDGET_ROTATE_MINUTES, safe)
+            .apply()
+    }
+
+    fun getWidgetRotateMinutes(context: Context): Int {
+        return context.applicationContext
+            .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getInt(KEY_WIDGET_ROTATE_MINUTES, 30)
     }
 
     fun saveCustomSlots(context: Context, slots: List<ReminderTimeSlot>) {

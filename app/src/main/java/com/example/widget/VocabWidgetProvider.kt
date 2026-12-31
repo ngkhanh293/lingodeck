@@ -1,5 +1,6 @@
 package com.example.widget
 
+import android.app.AlarmManager
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
@@ -13,47 +14,102 @@ import com.example.data.LocalWidgetCache
 
 class VocabWidgetProvider : AppWidgetProvider() {
 
+    override fun onEnabled(context: Context) {
+        super.onEnabled(context)
+        scheduleAutoRotate(context)
+    }
+
+    override fun onDisabled(context: Context) {
+        super.onDisabled(context)
+        cancelAutoRotate(context)
+    }
+
     override fun onUpdate(
         context: Context,
         appWidgetManager: AppWidgetManager,
         appWidgetIds: IntArray
     ) {
+        scheduleAutoRotate(context)
         appWidgetIds.forEach { appWidgetId ->
-            updateSingleWidget(context, appWidgetManager, appWidgetId, advance = false)
+            updateSingleWidget(context, appWidgetManager, appWidgetId)
         }
     }
 
     override fun onReceive(context: Context, intent: Intent) {
         super.onReceive(context, intent)
-        if (intent.action == ACTION_NEXT_WORD) {
-            LocalWidgetCache.advanceWidgetIndex(context)
-            refreshAllWidgets(context)
+        when (intent.action) {
+            ACTION_NEXT_WORD, ACTION_AUTO_NEXT_WORD -> {
+                LocalWidgetCache.advanceWidgetIndex(context)
+                refreshAllWidgets(context)
+            }
+            ACTION_PREV_WORD -> {
+                LocalWidgetCache.previousWidgetIndex(context)
+                refreshAllWidgets(context)
+            }
         }
     }
 
     companion object {
         const val ACTION_NEXT_WORD = "com.example.action.WIDGET_NEXT_WORD"
+        const val ACTION_PREV_WORD = "com.example.action.WIDGET_PREV_WORD"
+        const val ACTION_AUTO_NEXT_WORD = "com.example.action.WIDGET_AUTO_NEXT_WORD"
+        private const val AUTO_ROTATE_REQUEST_CODE = 3001
+
+        fun scheduleAutoRotate(context: Context) {
+            val minutes = LocalWidgetCache.getWidgetRotateMinutes(context)
+            val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
+            val intent = Intent(context, VocabWidgetProvider::class.java).apply {
+                action = ACTION_AUTO_NEXT_WORD
+            }
+            val pi = PendingIntent.getBroadcast(
+                context,
+                AUTO_ROTATE_REQUEST_CODE,
+                intent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            alarmManager.cancel(pi)
+            if (minutes <= 0) return
+
+            val intervalMs = minutes * 60_000L
+            alarmManager.setInexactRepeating(
+                AlarmManager.RTC,
+                System.currentTimeMillis() + intervalMs,
+                intervalMs,
+                pi
+            )
+        }
+
+        fun cancelAutoRotate(context: Context) {
+            val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
+            val intent = Intent(context, VocabWidgetProvider::class.java).apply {
+                action = ACTION_AUTO_NEXT_WORD
+            }
+            val pi = PendingIntent.getBroadcast(
+                context,
+                AUTO_ROTATE_REQUEST_CODE,
+                intent,
+                PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE
+            )
+            if (pi != null) {
+                alarmManager.cancel(pi)
+            }
+        }
 
         fun refreshAllWidgets(context: Context) {
             val manager = AppWidgetManager.getInstance(context)
             val component = ComponentName(context, VocabWidgetProvider::class.java)
             val ids = manager.getAppWidgetIds(component)
             ids.forEach { id ->
-                updateSingleWidget(context, manager, id, advance = false)
+                updateSingleWidget(context, manager, id)
             }
         }
 
         private fun updateSingleWidget(
             context: Context,
             manager: AppWidgetManager,
-            appWidgetId: Int,
-            advance: Boolean
+            appWidgetId: Int
         ) {
-            val (item, position, total) = if (advance) {
-                LocalWidgetCache.advanceWidgetIndex(context)
-            } else {
-                LocalWidgetCache.getWidgetWord(context)
-            }
+            val (item, position, total) = LocalWidgetCache.getWidgetWord(context)
 
             val views = RemoteViews(context.packageName, R.layout.widget_vocab)
             views.setTextViewText(R.id.widget_topic, item.topic)
@@ -62,10 +118,10 @@ class VocabWidgetProvider : AppWidgetProvider() {
             views.setTextViewText(R.id.widget_meaning, item.meaningVi)
             views.setTextViewText(
                 R.id.widget_example,
-                item.exampleEn.ifBlank { "Chạm để mở LingoDeck và ôn tập ngay." }
+                item.exampleEn.ifBlank { "Chạm giữa để mở LingoDeck." }
             )
 
-            // Tap card to open the app
+            // Center area opens app
             val openAppIntent = Intent(context, MainActivity::class.java).apply {
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
             }
@@ -75,9 +131,21 @@ class VocabWidgetProvider : AppWidgetProvider() {
                 openAppIntent,
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
-            views.setOnClickPendingIntent(R.id.widget_root, openPendingIntent)
+            views.setOnClickPendingIntent(R.id.widget_center_zone, openPendingIntent)
 
-            // Tap refresh button to show next word right on the home screen
+            // Left edge taps back to previous word
+            val prevIntent = Intent(context, VocabWidgetProvider::class.java).apply {
+                action = ACTION_PREV_WORD
+            }
+            val prevPendingIntent = PendingIntent.getBroadcast(
+                context,
+                21,
+                prevIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            views.setOnClickPendingIntent(R.id.widget_prev_zone, prevPendingIntent)
+
+            // Right edge taps forward to next word
             val nextIntent = Intent(context, VocabWidgetProvider::class.java).apply {
                 action = ACTION_NEXT_WORD
             }
@@ -87,7 +155,7 @@ class VocabWidgetProvider : AppWidgetProvider() {
                 nextIntent,
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
-            views.setOnClickPendingIntent(R.id.widget_next_btn, nextPendingIntent)
+            views.setOnClickPendingIntent(R.id.widget_next_zone, nextPendingIntent)
 
             manager.updateAppWidget(appWidgetId, views)
         }

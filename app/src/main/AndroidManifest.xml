@@ -55,6 +55,8 @@
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
                 <action android:name="com.example.action.WIDGET_NEXT_WORD" />
+                <action android:name="com.example.action.WIDGET_PREV_WORD" />
+                <action android:name="com.example.action.WIDGET_AUTO_NEXT_WORD" />
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"

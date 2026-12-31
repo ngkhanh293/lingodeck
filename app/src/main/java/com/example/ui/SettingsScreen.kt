@@ -477,6 +477,49 @@ fun SettingsScreen(
 
                     Spacer(Modifier.height(10.dp))
 
+                    var widgetRotateMinutes by remember {
+                        mutableStateOf(LocalWidgetCache.getWidgetRotateMinutes(context))
+                    }
+                    Text(
+                        text = "Tự đổi từ mới sau:",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        listOf(
+                            0 to "Tắt",
+                            15 to "15p",
+                            30 to "30p",
+                            60 to "1 giờ",
+                            120 to "2 giờ"
+                        ).forEach { (mins, label) ->
+                            val selected = widgetRotateMinutes == mins
+                            FilterChip(
+                                selected = selected,
+                                onClick = {
+                                    widgetRotateMinutes = mins
+                                    LocalWidgetCache.saveWidgetRotateMinutes(context, mins)
+                                    VocabWidgetProvider.scheduleAutoRotate(context)
+                                    onShowMessage(
+                                        if (mins == 0) "Đã tắt tự động đổi từ trên widget."
+                                        else "Widget sẽ tự đổi từ sau mỗi $label."
+                                    )
+                                },
+                                label = { Text(label) },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                    selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                                )
+                            )
+                        }
+                    }
+
+                    Spacer(Modifier.height(10.dp))
+
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
