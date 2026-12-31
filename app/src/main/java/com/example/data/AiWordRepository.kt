@@ -71,16 +71,16 @@ class AiWordRepository {
     }
 
     private fun primaryModelFor(topicChoices: List<String>): GenerativeModel =
-        // gemini-4-hydrogen defaults to HIGH and rejects MINIMAL with HTTP 400; use LOW safely.
+        // Fast model first for snappy single-word lookups; fallback to hydrogen if needed.
         Firebase.ai.generativeModel(
-            modelName = "gemini-4-hydrogen",
-            generationConfig = buildConfig(ThinkingLevel.LOW, topicChoices)
+            modelName = "gemini-3.5-flash-lite",
+            generationConfig = buildConfig(ThinkingLevel.MINIMAL, topicChoices)
         )
 
     private fun fallbackModelFor(topicChoices: List<String>): GenerativeModel =
         Firebase.ai.generativeModel(
-            modelName = "gemini-3.5-flash-lite",
-            generationConfig = buildConfig(ThinkingLevel.MINIMAL, topicChoices)
+            modelName = "gemini-4-hydrogen",
+            generationConfig = buildConfig(ThinkingLevel.LOW, topicChoices)
         )
 
     private fun isTransientAiFailure(e: Exception): Boolean {
@@ -136,14 +136,14 @@ class AiWordRepository {
 
     private fun primaryBatchModelFor(topicChoices: List<String>): GenerativeModel =
         Firebase.ai.generativeModel(
-            modelName = "gemini-4-hydrogen",
-            generationConfig = buildBatchConfig(ThinkingLevel.LOW, topicChoices)
+            modelName = "gemini-3.5-flash-lite",
+            generationConfig = buildBatchConfig(ThinkingLevel.MINIMAL, topicChoices)
         )
 
     private fun fallbackBatchModelFor(topicChoices: List<String>): GenerativeModel =
         Firebase.ai.generativeModel(
-            modelName = "gemini-3.5-flash-lite",
-            generationConfig = buildBatchConfig(ThinkingLevel.MINIMAL, topicChoices)
+            modelName = "gemini-4-hydrogen",
+            generationConfig = buildBatchConfig(ThinkingLevel.LOW, topicChoices)
         )
 
     private fun parseDraft(obj: JSONObject, fallbackWord: String, fallbackMeaning: String, fallbackTopic: String, topicChoices: List<String>): AiWordDraft {

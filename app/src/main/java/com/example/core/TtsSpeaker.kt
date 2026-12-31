@@ -16,6 +16,7 @@ import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
+import java.security.MessageDigest
 import java.util.Locale
 
 class TtsSpeaker(private val context: Context) {
@@ -86,24 +87,24 @@ class TtsSpeaker(private val context: Context) {
         val cleaned = text.trim()
         if (cleaned.isEmpty()) return
 
-        // For single English words, prefer real native-speaker MP3 audio (great on CN ROMs without Google TTS).
-        val isSingleWord = cleaned.matches(Regex("^[a-zA-Z][a-zA-Z\\-']{0,40}$"))
-        if (isSingleWord) {
-            scope.launch {
-                val played = playCachedOrFetchWordAudio(cleaned.lowercase(Locale.US))
-                if (!played) {
-                    speakWithTts(cleaned, rate)
-                }
+        // Always prefer crisp online en-US audio (cached offline) over Vivo CN ROM built-in TTS.
+        scope.launch {
+            val isSingleWord = cleaned.matches(Regex("^[a-zA-Z][a-zA-Z\\-']{0,40}$"))
+            val played = if (isSingleWord) {
+                playCachedOrFetchDictionaryAudio(cleaned.lowercase(Locale.US)) ||
+                    playCachedOrFetchGoogleTranslateTts(cleaned.take(180), rate)
+            } else {
+                playCachedOrFetchGoogleTranslateTts(cleaned.take(180), rate)
             }
-            return
+            if (!played) {
+                speakWithTts(cleaned, rate)
+            }
         }
-
-        speakWithTts(cleaned, rate)
     }
 
-    private fun playCachedOrFetchWordAudio(wordLower: String): Boolean {
+    private fun playCachedOrFetchDictionaryAudio(wordLower: String): Boolean {
         return try {
-            val safeFile = File(audioCacheDir, "${wordLower.replace(Regex("[^a-z0-9_-]"), "_")}.mp3")
+            val safeFile = File(audioCacheDir, "dict_${hashKey(wordLower)}.mp3")
             if (!safeFile.exists() || safeFile.length() < 512L) {
                 val audioUrl = fetchDictionaryAudioUrl(wordLower) ?: return false
                 downloadToFile(audioUrl, safeFile)
@@ -112,7 +113,25 @@ class TtsSpeaker(private val context: Context) {
             playMp3File(safeFile)
             true
         } catch (e: Exception) {
-            Log.w(TAG, "Dictionary audio fallback to TTS for '$wordLower': ${e.message}")
+            Log.w(TAG, "Dictionary audio failed for '$wordLower': ${e.message}")
+            false
+        }
+    }
+
+    private fun playCachedOrFetchGoogleTranslateTts(text: String, rate: Float): Boolean {
+        return try {
+            val safeFile = File(audioCacheDir, "gt_${hashKey(text.lowercase(Locale.US))}.mp3")
+            if (!safeFile.exists() || safeFile.length() < 512L) {
+                val encoded = URLEncoder.encode(text, "UTF-8")
+                val speed = if (rate < 0.82f) "0.8" else "1"
+                val url = "https://translate.google.com/translate_tts?ie=UTF-8&tl=en-US&client=tw-ob&ttsspeed=$speed&q=$encoded"
+                downloadToFile(url, safeFile)
+            }
+            if (!safeFile.exists() || safeFile.length() < 512L) return false
+            playMp3File(safeFile)
+            true
+        } catch (e: Exception) {
+            Log.w(TAG, "Google Translate TTS failed for '$text': ${e.message}")
             false
         }
     }
@@ -123,6 +142,7 @@ class TtsSpeaker(private val context: Context) {
             connectTimeout = 4_000
             readTimeout = 4_000
             requestMethod = "GET"
+            setRequestProperty("User-Agent", "Mozilla/5.0")
         }
         return try {
             if (conn.responseCode != 200) return null
@@ -149,6 +169,7 @@ class TtsSpeaker(private val context: Context) {
         val conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
             connectTimeout = 5_000
             readTimeout = 5_000
+            setRequestProperty("User-Agent", "Mozilla/5.0")
         }
         try {
             if (conn.responseCode != 200) return
@@ -205,6 +226,11 @@ class TtsSpeaker(private val context: Context) {
         } catch (e: Exception) {
             Log.e(TAG, "Failed to speak text", e)
         }
+    }
+
+    private fun hashKey(input: String): String {
+        val bytes = MessageDigest.getInstance("MD5").digest(input.toByteArray())
+        return bytes.joinToString("") { "%02x".format(it) }
     }
 
     fun release() {
