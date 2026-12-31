@@ -56,12 +56,14 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.R
+import com.example.core.AppUpdateChecker
 import com.example.core.signOut
 import com.example.data.AiWordRepository
 import com.example.data.VocabRepository
 import com.example.model.DEFAULT_TOPICS
 import com.example.model.UserPreferences
 import com.example.model.VocabWord
+import com.example.viewmodel.AppUpdateState
 import com.example.viewmodel.DataUiState
 import com.example.viewmodel.LingoViewModel
 import com.google.firebase.Firebase
@@ -146,6 +148,7 @@ private fun AuthenticatedShell(
     val practiceGenState by vm.practiceGenState.collectAsStateWithLifecycle()
     val practiceLessons by vm.practiceLessons.collectAsStateWithLifecycle()
     val playbackProgress by vm.playbackProgress.collectAsStateWithLifecycle()
+    val updateState by vm.updateState.collectAsStateWithLifecycle()
     val isSaving by vm.isSaving.collectAsStateWithLifecycle()
     val shuffleSeed by vm.shuffleSeed.collectAsStateWithLifecycle()
     val reminderSlots by vm.reminderSlots.collectAsStateWithLifecycle()
@@ -365,6 +368,9 @@ private fun AuthenticatedShell(
                                     onRefreshWidget = { vm.refreshWidgetNow() },
                                     onSpeakSample = { vm.speak("Consistency builds lasting fluency.") },
                                     onSeedStarterDeck = { vm.seedStarterDeck() },
+                                    currentBuildCommit = AppUpdateChecker.currentBuildCommit(),
+                                    isCheckingUpdate = updateState is AppUpdateState.Checking,
+                                    onCheckUpdate = { vm.checkForAppUpdate(manual = true) },
                                     onSignOut = {
                                         signOut(
                                             credentialManager = credentialManager,
@@ -469,6 +475,44 @@ private fun AuthenticatedShell(
                 vm.deleteWord(detail)
             },
             onDismiss = { selectedDetailWord = null }
+        )
+    }
+
+    // In-app update dialog when a newer GitHub Release APK is detected
+    val availableUpdate = (updateState as? AppUpdateState.Available)?.release
+    if (availableUpdate != null) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { vm.dismissUpdateDialog() },
+            title = { Text("Có bản cập nhật mới!") },
+            text = {
+                Text(
+                    buildString {
+                        append("Phiên bản mới: ")
+                        append(availableUpdate.title)
+                        append("\nBản đang cài: ")
+                        append(AppUpdateChecker.currentBuildCommit())
+                        if (availableUpdate.notes.isNotBlank()) {
+                            append("\n\n")
+                            append(availableUpdate.notes.take(260))
+                        }
+                    }
+                )
+            },
+            confirmButton = {
+                androidx.compose.material3.Button(
+                    onClick = {
+                        AppUpdateChecker.openDownloadUrl(context, availableUpdate.downloadUrl)
+                        vm.dismissUpdateDialog()
+                    }
+                ) {
+                    Text("Tải APK cài đè")
+                }
+            },
+            dismissButton = {
+                androidx.compose.material3.TextButton(onClick = { vm.dismissUpdateDialog() }) {
+                    Text("Để sau")
+                }
+            }
         )
     }
 }

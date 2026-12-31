@@ -30,6 +30,7 @@ import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.LibraryAdd
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Refresh
@@ -91,6 +92,9 @@ fun SettingsScreen(
     onRefreshWidget: () -> Unit,
     onSpeakSample: () -> Unit,
     onSeedStarterDeck: () -> Unit,
+    currentBuildCommit: String = "local",
+    isCheckingUpdate: Boolean = false,
+    onCheckUpdate: () -> Unit = {},
     onSignOut: () -> Unit,
     onShowMessage: (String) -> Unit
 ) {
@@ -604,7 +608,32 @@ fun SettingsScreen(
                 }
             }
 
-            // 6. Account card
+            // 6. App Update card
+            item {
+                SettingsCard(title = "Cập nhật ứng dụng") {
+                    Text(
+                        text = "Bản đang cài: $currentBuildCommit",
+                        style = MaterialTheme.typography.bodySmall.copy(fontFamily = JetBrainsMonoFontFamily),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    OutlinedButton(
+                        onClick = onCheckUpdate,
+                        enabled = !isCheckingUpdate,
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .testTag("check_update_button")
+                    ) {
+                        Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text(if (isCheckingUpdate) "Đang kiểm tra..." else "Kiểm tra bản mới trên GitHub")
+                    }
+                }
+            }
+
+            // 7. Account card
             item {
                 SettingsCard(title = "Tài khoản Google") {
                     Text(

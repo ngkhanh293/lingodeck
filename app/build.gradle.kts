@@ -18,6 +18,9 @@ android {
     versionCode = 1
     versionName = "1.0"
 
+    val buildCommit = System.getenv("GITHUB_SHA")?.take(7)?.ifBlank { "local" } ?: "local"
+    buildConfigField("String", "BUILD_COMMIT", "\"$buildCommit\"")
+
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
 

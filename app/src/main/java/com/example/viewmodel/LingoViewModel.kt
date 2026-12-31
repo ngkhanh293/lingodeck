@@ -3,6 +3,8 @@ package com.example.viewmodel
 import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.core.AppReleaseInfo
+import com.example.core.AppUpdateChecker
 import com.example.core.TtsSpeaker
 import com.example.data.AiPracticeRepository
 import com.example.data.AiWordRepository
@@ -71,6 +73,13 @@ data class PlaybackProgress(
     val total: Int = 0
 )
 
+sealed interface AppUpdateState {
+    data object Idle : AppUpdateState
+    data object Checking : AppUpdateState
+    data class Available(val release: AppReleaseInfo) : AppUpdateState
+    data class UpToDate(val currentCommit: String) : AppUpdateState
+}
+
 class LingoViewModel(
     private val appContext: Context,
     private val userId: String,
@@ -98,6 +107,9 @@ class LingoViewModel(
 
     private val _playbackProgress = MutableStateFlow(PlaybackProgress())
     val playbackProgress: StateFlow<PlaybackProgress> = _playbackProgress.asStateFlow()
+
+    private val _updateState = MutableStateFlow<AppUpdateState>(AppUpdateState.Idle)
+    val updateState: StateFlow<AppUpdateState> = _updateState.asStateFlow()
 
     private val _isSaving = MutableStateFlow(false)
     val isSaving: StateFlow<Boolean> = _isSaving.asStateFlow()
@@ -160,6 +172,37 @@ class LingoViewModel(
         viewModelScope.launch {
             vocabStore.ensurePreferences()
         }
+        checkForAppUpdate(manual = false)
+    }
+
+    fun checkForAppUpdate(manual: Boolean = true) {
+        if (_updateState.value is AppUpdateState.Checking) return
+        viewModelScope.launch {
+            _updateState.value = AppUpdateState.Checking
+            val result = AppUpdateChecker.checkLatestRelease()
+            result.fold(
+                onSuccess = { release ->
+                    if (release.hasUpdate) {
+                        _updateState.value = AppUpdateState.Available(release)
+                    } else {
+                        _updateState.value = AppUpdateState.UpToDate(AppUpdateChecker.currentBuildCommit())
+                        if (manual) {
+                            _toastMessage.tryEmit("Bạn đang dùng bản mới nhất (${AppUpdateChecker.currentBuildCommit()}).")
+                        }
+                    }
+                },
+                onFailure = { error ->
+                    _updateState.value = AppUpdateState.Idle
+                    if (manual) {
+                        _toastMessage.tryEmit(error.message ?: "Không thể kiểm tra bản cập nhật.")
+                    }
+                }
+            )
+        }
+    }
+
+    fun dismissUpdateDialog() {
+        _updateState.value = AppUpdateState.Idle
     }
 
     fun speak(text: String) {
